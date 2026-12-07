@@ -119,6 +119,9 @@ class TestViews(unittest.TestCase):
         cycle_output = pbrShader.CreateOutput("cycle_out", Sdf.ValueTypeNames.Float)
         cycle_input.ConnectToSource(cycle_output)
         viewer = description._ConnectableAPIViewer()
+        # Coverage: _ConnectableAPIViewer.setPrim() only calls `_graph_view.view()` for
+        # GraphSVGViewer; our CI no longer selects the SVG viewer by default.
+        viewer._graph_view = _graph._GraphSVGViewer(parent=viewer)
         # GraphView capabilities are tested elsewhere, so mock 'view' here.
         viewer._graph_view.view = lambda indices: None
         viewer.setPrim(material)
