@@ -18,7 +18,7 @@ jobs:
           - python-version: "3.10"
             install-arguments: ".[create] PySide2 usd-core==23.2 PyOpenGL"  # oldest usd-core with Python 3.10
           - python-version: "3.11"
-            install-arguments: ". pygraphviz PySide6 usd-core==24.3 PyOpenGL"  # oldest usd-core with Python 3.11; PySide6 required (PySide2 breaks on 3.11 enums)
+            install-arguments: ".[create] pygraphviz PySide6 usd-core==24.3 PyOpenGL"  # oldest usd-core with Python 3.11; PySide6 required (PySide2 breaks on 3.11 enums); include cook deps so coverage is comparable
           - python-version: "3.14"
             install-arguments: ".[full,create]"
     steps:
