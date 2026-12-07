@@ -237,7 +237,8 @@ epub_exclude_files = ['search.html']
 _USD_DOXYGEN_CACHE_NAME = 'usdcpp'
 _USD_DOXYGEN_ROOT_DIR = "https://openusd.org/release/api/"
 doxylink = {
-    _USD_DOXYGEN_CACHE_NAME: ("https://openusd.org/release/USD.tag", _USD_DOXYGEN_ROOT_DIR)
+    # /release/USD.tag is no longer published; /dev/USD.tag still is.
+    _USD_DOXYGEN_CACHE_NAME: ("https://openusd.org/dev/USD.tag", _USD_DOXYGEN_ROOT_DIR)
 }
 
 
