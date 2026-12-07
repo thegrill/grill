@@ -279,13 +279,7 @@ def _handle_missing_usd_reference(app, env, node, contnode):
     from docutils import nodes
 
     if (target := node['reftarget']).startswith('pxr.'):
-        # doxylink leaves env.doxylink_cache unset when USD.tag is unavailable
-        if not hasattr(env, 'doxylink_cache'):
-            return None
-        try:
-            reftitle, refuri = _get_url_for_usd_target(app, target)
-        except Exception:
-            return None
+        reftitle, refuri = _get_url_for_usd_target(app, target)
         return nodes.reference('', contnode.astext(), internal=False, refuri=refuri, reftitle=reftitle)
 
 
