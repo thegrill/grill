@@ -1,15 +1,11 @@
 Playground
 ==========
 
-Try ``grill.cook`` and ``grill.names`` in your browser. Packages are loaded via Pyodide; USD comes from the experimental ``grill-usd-core`` WASM build.
-
-.. attention::
-
-   This REPL is experimental. Asset creation writes to a temporary in-browser filesystem that is lost on refresh.
+Try ``grill`` and USD APIs on the interactive console below. USD Python bindings come from the experimental `grill-usd-core <https://pypi.org/project/grill-usd-core/>`_ WASM build.
 
 .. py-repl::
    :packages: :project:,grill-usd-core==26.11,grill-names>=2.6.0
-   :repl-title: Grill Cook Playground
+   :repl-title: Grill Playground
    :no-banner:
 
    >>> from grill import cook, names
@@ -19,4 +15,4 @@ Try ``grill.cook`` and ``grill.names`` in your browser. Packages are loaded via 
    >>> stage = cook.fetch_stage(cook.UsdAsset.get_anonymous())
    >>> character = cook.define_taxon(stage, "Character")
    >>> character
-   >>> cook.create_unit(character, "Hero01", label="Hero 01")
+   >>> hero = cook.create_unit(character, "Hero01", label="Hero 01")
