@@ -10,8 +10,10 @@ document.addEventListener("DOMContentLoaded", () => {
     slider.setAttribute("aria-label", `${images[0].alt} / ${images[1].alt}`);
     slider.addEventListener("input", () => stage.style.setProperty("--position", `${slider.value}%`));
     stage.append(...images, slider);
+    const labels = Object.assign(document.createElement("div"), {className: "image-compare-labels"});
     for (const image of images) {
-      stage.append(Object.assign(document.createElement("span"), {className: "image-compare-label", textContent: image.alt}));
+      labels.append(Object.assign(document.createElement("span"), {textContent: image.alt}));
     }
+    stage.before(labels);
   }
 });

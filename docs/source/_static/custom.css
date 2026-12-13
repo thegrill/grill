@@ -92,22 +92,23 @@ div.xl\:hidden {
     cursor: ew-resize;
 }
 
-.image-compare-label {
-    position: absolute;
-    top: 0.5rem;
-    padding: 0.1rem 0.4rem;
-    border-radius: 0.25rem;
-    background: rgb(0 0 0 / 60%);
-    color: white;
+.image-compare-labels {  /* above the images, wrapping on narrow screens instead of overlapping */
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    margin-bottom: 0.4rem;
     font-size: 0.8rem;
-    line-height: 1.4;
-    pointer-events: none;
 }
 
-.image-compare-label:first-of-type {
-    left: 0.5rem;
+.image-compare-labels span:first-child::before {
+    content: "◀ ";
 }
 
-.image-compare-label:last-of-type {
-    right: 0.5rem;
+.image-compare-labels span:last-child {
+    margin-left: auto;
+}
+
+.image-compare-labels span:last-child::after {
+    content: " ▶";
 }
