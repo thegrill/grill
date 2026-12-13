@@ -247,13 +247,10 @@ class _Node(QtWidgets.QGraphicsTextItem):
     def paint(self, painter: QtGui.QPainter, option: QtWidgets.QStyleOptionGraphicsItem, widget: QtWidgets.QWidget) -> None:
         painter.setRenderHints(QtGui.QPainter.Antialiasing)
         painter.setPen(self._pen)
-        painter.setPen(QtGui.QPen(QtGui.QColor("#E0E0E0"), 0, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap, QtCore.Qt.RoundJoin))
         rect_path = QtGui.QPainterPath()
-        # round_args = self.boundingRect().adjusted(1, 1, -1, -1), 6, 6
-        round_args = self.boundingRect(), 0, 0
+        round_args = self.boundingRect().adjusted(1, 1, -1, -1), 6, 6
         rect_path.addRoundedRect(*round_args)
-        # painter.fillPath(rect_path, self._fillcolor)
-        painter.fillPath(rect_path, QtGui.QColor("#E0E0E0"))
+        painter.fillPath(rect_path, self._fillcolor)
         painter.drawRoundedRect(*round_args)
         return super().paint(painter, option, widget)
 

@@ -89,6 +89,8 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         self.graph['graph'] = {'rankdir': 'LR'}
         self.graph['node'] = {
             'shape': 'none',
+            'color': _BORDER_COLOR,  # color and fillcolor used for HTML view
+            'fillcolor': _BORDER_COLOR,
         }
         self._resolver_context = resolver_context
         self._node_by_root_layer = {}  # SdfLayer: node_index
