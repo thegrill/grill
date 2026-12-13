@@ -709,6 +709,22 @@ class TestViews(unittest.TestCase):
         widget.setLOD(new_nodes_to_view, _graph._LOD.MID)
         widget._export_svg()
 
+    def test_asset_structure_expand_all_after_expand_next(self):
+        """Expanding all dependencies reaches the full structure also when the first level was expanded already."""
+        layer = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario))
+        expected = _diagrams._AssetStructureGraph()
+        expected._expand_dependencies([expected._add_node_from_layer(layer)], recursive=True)
+        self.assertEqual(len(expected.nodes), 4)  # scenario, factory, loading_dock and barrel
+
+        graph = _diagrams._AssetStructureGraph()
+        root = graph._add_node_from_layer(layer)
+        graph._expand_dependencies([root], recursive=False)
+        self.assertEqual(len(graph.nodes), 3)  # barrel is a dependency of the second level
+        updated = graph._expand_dependencies([root], recursive=True)
+        self.assertEqual(set(graph._node_by_root_layer), set(expected._node_by_root_layer))
+        self.assertEqual(len(graph.edges), len(expected.edges))
+        self.assertTrue(updated)
+
     def test_asset_structure_conversion(self):
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario))
         graph = _diagrams._AssetStructureGraph()
