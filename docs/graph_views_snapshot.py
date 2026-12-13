@@ -19,7 +19,7 @@ _PRIM = "/root/shelf01/chemistry_bottle01_0004"
 # text lines) moved by an offset in graphviz points, and drawn at a scale in pixels per graphviz point.
 _FRAMING = {  # widget: (node text, offset, scale, image size)
     "connections": ("full_normal_texture", (0, 0), 1.0, (1000, 720)),
-    "layerstack": ("chemistry_bottle01.usda", (-155, -28), 1.05, (1100, 540)),  # whole graph and legend
+    "layerstack": ("chemistry_bottle01.usda", (18, -29), 1.4, (1000, 720)),  # layer nodes; legend runs off the left
     "prim": ("</root> (5)", (0, 0), 1.0, (1000, 720)),
 }
 _SHOTS = {  # image stem: (widget, environment variable, value)
