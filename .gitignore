@@ -7,3 +7,6 @@ grill.egg-info/
 docs/build/
 docs/Makefile
 docs/make.bat
+.venv/
+.coverage
+.pytest_cache/

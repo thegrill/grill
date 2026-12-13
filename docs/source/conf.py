@@ -46,7 +46,6 @@ extensions = [
     'sphinx_toggleprompt',
     'sphinx_togglebutton',
     'sphinx_inline_tabs',
-    'hoverxref.extension',
     'sphinx.ext.autosectionlabel',
     'sphinxcontrib.doxylink',
 ]
@@ -62,12 +61,6 @@ intersphinx_mapping = {
     'grill.names': ('https://grill-names.readthedocs.io/en/latest/', None)
 }
 
-hoverxref_auto_ref = True
-hoverxref_default_type = 'tooltip'
-
-hoverxref_intersphinx = list(set(intersphinx_mapping) - {'python', 'usd', 'networkx'})  # only works for RTD hosted docs
-hoverxref_intersphinx_types = dict.fromkeys(intersphinx_mapping, hoverxref_default_type)
-hoverxref_domains = ['py']
 always_document_param_types = True
 autodoc_member_order = 'groupwise'
 maximum_signature_line_length = 150
@@ -151,6 +144,9 @@ html_theme = 'shibuya'
 html_static_path = ['_static']
 html_css_files = [
   'custom.css',
+]
+html_js_files = [
+  'image_compare.js',
 ]
 
 # -- Options for HTMLHelp output ------------------------------------------
@@ -244,7 +240,8 @@ epub_exclude_files = ['search.html']
 _USD_DOXYGEN_CACHE_NAME = 'usdcpp'
 _USD_DOXYGEN_ROOT_DIR = "https://openusd.org/release/api/"
 doxylink = {
-    _USD_DOXYGEN_CACHE_NAME: ("https://openusd.org/release/USD.tag", _USD_DOXYGEN_ROOT_DIR)
+    # /release/USD.tag is no longer published; /dev/USD.tag still is.
+    _USD_DOXYGEN_CACHE_NAME: ("https://openusd.org/dev/USD.tag", _USD_DOXYGEN_ROOT_DIR)
 }
 
 
@@ -264,9 +261,13 @@ def _get_usd_ref_tooltip(app):
 @functools.cache
 def _get_url_for_usd_target(app, target):
     pxr_obj_namespace = target.removeprefix('pxr.').replace(".", "")
+    # Some doxylink urls from python binding members not map directly yet.
+    # Add entries here for exceptions such as: LookupError: No documentation entry matching "UsdStageInitialLoadSet"
+    # Enclosed as:
+    # sphinx.errors.ExtensionError: Handler <function _handle_missing_usd_reference at 0x000001C8C34A5B10> for event 'missing-reference' threw an exception (exception: No documentation entry matching "UsdStageInitialLoadSet")
     pxr_obj_namespace = {
-        "UsdInitialLoadSet": "UsdStage::InitialLoadSet",   # there's indirection in the python bindings
-        "UsdFilter": "UsdPrimCompositionQuery::Filter",    # filter is a member of the query type
+        "UsdStageInitialLoadSet": "UsdStage::InitialLoadSet",
+        "UsdPrimCompositionQueryFilter": "UsdPrimCompositionQuery::Filter",
         "UsdCompositionArc": "UsdPrimCompositionQueryArc",
         "Usd_Term": "primFlags.h",
         "Usd_PrimFlagsConjunction": "primFlags.h",

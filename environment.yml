@@ -1,0 +1,17 @@
+# Full OpenUSD (usdview, sdffilter, usdrecord), which usd-core from PyPI lacks. After creating it:
+#   python -m pip install --no-deps -e .
+name: grill-usd
+channels:
+  - conda-forge
+dependencies:
+  - python=3.13
+  - openusd
+  - graphviz
+  - networkx>=3.4
+  - pydot>=3.0.1
+  - numpy
+  - pytest
+  - pytest-cov
+  - pip
+  - pip:
+      - grill-names>=2.6.0

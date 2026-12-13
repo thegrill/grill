@@ -14,25 +14,25 @@ GRILL_GRAPH_VIEW_VIA_SVG
 
 Enable this with a boolean value to inspect graphs as SVG images. A value of ``0`` will restore the default interactive GraphViewer:
 
-.. tab:: GRILL_GRAPH_VIEW_VIA_SVG=0
+.. tab:: Connections Viewer
 
-    .. tab:: Connections Viewer
+    .. container:: image-compare
 
         .. image:: images/connections_viewer_interactive.jpg
-
-    .. tab:: LayerStack Composition
-
-        .. image:: images/layerstack_composition_interactive.jpg
-
-.. tab:: GRILL_GRAPH_VIEW_VIA_SVG=1
-
-    .. tab:: Connections Viewer
+            :alt: GRILL_GRAPH_VIEW_VIA_SVG=0
 
         .. image:: images/connections_viewer_svg.jpg
+            :alt: GRILL_GRAPH_VIEW_VIA_SVG=1
 
-    .. tab:: LayerStack Composition
+.. tab:: LayerStack Composition
+
+    .. container:: image-compare
+
+        .. image:: images/layerstack_composition_interactive.jpg
+            :alt: GRILL_GRAPH_VIEW_VIA_SVG=0
 
         .. image:: images/layerstack_composition_svg.jpg
+            :alt: GRILL_GRAPH_VIEW_VIA_SVG=1
 
 If you come across any reason to inspect images as SVG, please reach out on GitHub as this will help assess if this should be removed or better integrated beyond an environment variable.
 
@@ -41,11 +41,10 @@ GRILL_SVG_VIEW_AS_PIXMAP
 
 Enable this with a boolean value to load SVG images as ``QPixmap`` (thus avoiding use of ``QtWebEngine``):
 
-.. tab:: GRILL_SVG_VIEW_AS_PIXMAP=0
+.. container:: image-compare
 
     .. image:: images/prim_composition_svg.jpg
-
-.. tab:: GRILL_SVG_VIEW_AS_PIXMAP=1
+        :alt: GRILL_SVG_VIEW_AS_PIXMAP=0
 
     .. image:: images/prim_composition_pixmap.jpg
-
+        :alt: GRILL_SVG_VIEW_AS_PIXMAP=1

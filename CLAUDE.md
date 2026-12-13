@@ -1,0 +1,51 @@
+# CLAUDE.md
+
+Project overview, install and user docs: `README.md` and `docs/source/`.
+
+## Rules
+
+- `grill` is a namespace package shared with `grill-names` (`grill.names`, `grill.tokens`): never add `grill/__init__.py`.
+- Module namespace hierarchy is `grill.usd` → `grill.cook` → `grill.views`; lower modules never import higher ones.
+- `grill.cook` and the creation widgets need the optional `[create]` extra; everything else must work without it.
+- Support Python 3.10+, usd-core 23.2+ and PySide2/PySide6 (see the CI matrix).
+- Import Qt only via `grill/views/_qt.py`; missing `QtCharts` and `QtWebEngine` must be handled gracefully.
+
+## Environments and commands
+
+PyPI's `usd-core` has no USDView, so there are two environments (cloud sessions have both ready):
+
+- `.venv`: matches CI (`pip install -e ".[full,create,docs]" pytest pytest-cov`). Use it for tests and docs.
+- `/opt/grill-usd`: full OpenUSD from conda-forge (`environment.yml`), with usdview, sdffilter and usdrecord.
+  Its PySide6 lacks QtWebEngine and QtCharts.
+
+Cloud sessions also have test assets in `/opt/grill-assets`: `Kitchen_set/Kitchen_set.usd` and
+`ALab/ALab/entry.usda` (no `.exr` textures). ALab's bounds include a sky dome, so view it through
+`/root/camera01/GEO/renderCam_hrc/renderCam_buffer/renderCam_srt/renderCam`.
+
+```bash
+.venv/bin/python -m pytest                    # usdview tests skip here
+/opt/grill-usd/bin/python -m pytest           # includes tests/test_usdview.py
+.venv/bin/python -m sphinx -b html -j auto docs/source docs/build
+```
+
+## Visual QC
+
+For UI or docs changes, capture before and after screenshots and inspect them.
+
+```bash
+.venv/bin/python docs/graph_views_snapshot.py  # see its docstring for options
+```
+
+`graph_views_snapshot.py` writes the graph view images in `docs/source/images/` from ALab. After changing those views,
+re-run it and commit the updated images so the docs show the current GUI.
+
+To check built docs pages (tabs, image comparisons), script Playwright from `.venv`.
+
+## Gotchas
+
+- When run as root, QtWebEngine kills the process without a traceback unless `QTWEBENGINE_DISABLE_SANDBOX=1`
+  is set. `tests/conftest.py` and `graph_views_snapshot.py` set it; ad-hoc scripts must too.
+- Editable installs skip `grill.pth`, so usdview won't find the Grill plugin unless `PXR_PLUGINPATH_NAME`
+  includes `grill/resources/usd/plugInfo.json`.
+- The docs build has about 170 baseline warnings (doxylink can't parse USD's C++ tag file): compare the count
+  before and after a change.

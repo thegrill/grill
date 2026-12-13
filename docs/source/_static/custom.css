@@ -29,3 +29,97 @@ div.xl\:hidden {
         max-width: none;
     }
 }
+
+/* Swipe comparison of two images, see image_compare.js */
+.image-compare-stage {
+    --position: 50%;
+    position: relative;
+    container-type: inline-size;
+    line-height: 0;
+    user-select: none;
+}
+
+.image-compare-stage img {
+    display: block;
+    width: 100%;
+}
+
+.image-compare-stage img + img {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    clip-path: inset(0 0 0 var(--position));
+}
+
+.image-compare-stage::before,
+.image-compare-stage::after {
+    position: absolute;
+    left: var(--position);
+    z-index: 1;
+    background: white;
+    box-shadow: 0 0 4px rgb(0 0 0 / 60%);
+    pointer-events: none;
+}
+
+.image-compare-stage::before {  /* handle */
+    content: "↔";
+    top: 50%;
+    width: 2rem;
+    height: 2rem;
+    margin: -1rem 0 0 -1rem;
+    border-radius: 50%;
+    color: #333;
+    font-size: 1.1rem;
+    line-height: 2rem;
+    text-align: center;
+}
+
+.image-compare-stage::after {  /* divider */
+    content: "";
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+}
+
+.image-compare-stage input {  /* invisible, covers the images so they can be dragged */
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    z-index: 2;
+    opacity: 0;
+    cursor: ew-resize;
+}
+
+.image-compare-label {
+    position: absolute;
+    top: 0.5rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: 0.25rem;
+    background: rgb(0 0 0 / 60%);
+    color: white;
+    font-size: 0.8rem;
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+@container (max-width: 520px) {  /* narrow images keep only the label's end, e.g. "…VIA_SVG=0" */
+    .image-compare-label .start {
+        display: none;
+    }
+
+    .image-compare-label .end::before {
+        content: "…";
+    }
+}
+
+.image-compare-label:first-of-type {
+    left: 0.5rem;
+}
+
+.image-compare-label:last-of-type {
+    right: 0.5rem;
+}
