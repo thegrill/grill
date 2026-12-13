@@ -96,8 +96,6 @@ div.xl\:hidden {
 .image-compare-label {
     position: absolute;
     top: 0.5rem;
-    display: flex;
-    max-width: calc(50% - 0.75rem);
     padding: 0.1rem 0.4rem;
     border-radius: 0.25rem;
     background: rgb(0 0 0 / 60%);
@@ -106,15 +104,6 @@ div.xl\:hidden {
     line-height: 1.4;
     white-space: nowrap;
     pointer-events: none;
-}
-
-.image-compare-label .start {
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.image-compare-label .end {
-    flex-shrink: 0;
 }
 
 @container (max-width: 520px) {  /* narrow images keep only the label's end, e.g. "…VIA_SVG=0" */

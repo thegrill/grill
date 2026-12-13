@@ -14,7 +14,7 @@ Project overview, install and user docs: `README.md` and `docs/source/`.
 
 PyPI's `usd-core` has no USDView, so there are two environments (cloud sessions have both ready):
 
-- `.venv`: matches CI (`pip install -e ".[full,create,docs,test]"`). Use it for tests and docs.
+- `.venv`: matches CI (`pip install -e ".[full,create,docs]" pytest pytest-cov`). Use it for tests and docs.
 - `/opt/grill-usd`: full OpenUSD from conda-forge (`environment.yml`), with usdview, sdffilter and usdrecord.
   Its PySide6 lacks QtWebEngine and QtCharts.
 
@@ -45,7 +45,7 @@ re-run it and commit the updated images so the docs show the current GUI.
 ## Gotchas
 
 - When run as root, QtWebEngine kills the process without a traceback unless `QTWEBENGINE_DISABLE_SANDBOX=1`
-  is set. `tests/conftest.py` and the tools set it; ad-hoc scripts must too.
+  is set. `tests/conftest.py` and `graph_views_snapshot.py` set it; ad-hoc scripts must too.
 - Editable installs skip `grill.pth`, so usdview won't find the Grill plugin unless `PXR_PLUGINPATH_NAME`
   includes `grill/resources/usd/plugInfo.json`.
 - The docs build has about 170 baseline warnings (doxylink can't parse USD's C++ tag file): compare the count

@@ -12,7 +12,7 @@ document.addEventListener("DOMContentLoaded", () => {
     stage.append(...images, slider);
     for (const image of images) {  // narrow images show only the end of the label (see custom.css)
       const end = image.alt.split("_").slice(-2).join("_");
-      const label = Object.assign(document.createElement("span"), {className: "image-compare-label", title: image.alt});
+      const label = Object.assign(document.createElement("span"), {className: "image-compare-label"});
       label.append(
         Object.assign(document.createElement("span"), {className: "start", textContent: image.alt.slice(0, -end.length)}),
         Object.assign(document.createElement("span"), {className: "end", textContent: end}),

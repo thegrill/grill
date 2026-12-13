@@ -52,8 +52,6 @@ def main(argv):
     os.environ["PXR_PLUGINPATH_NAME"] = f"{_PLUG_INFO}{os.pathsep}{os.environ.get('PXR_PLUGINPATH_NAME', '')}"
     os.environ.pop("QT_QPA_PLATFORM", None)  # offscreen has no OpenGL
     os.environ.setdefault("GRILL_SVG_VIEW_AS_PIXMAP", "1")  # QWebEngineView can't be grabbed
-    if getattr(os, "geteuid", lambda: 1)() == 0:
-        os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
 
     from pxr import Usdviewq
     from PySide6 import QtCore, QtWidgets
