@@ -8,7 +8,7 @@ import logging
 import pathlib
 import collections
 from pprint import pformat
-from itertools import count
+from itertools import count, chain
 from functools import partial, cache
 
 import networkx as nx
@@ -519,13 +519,20 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
     kind (component, group, assembly or a registered kind deriving from them) or it has an asset identity (``assetInfo``
     with ``identifier`` or ``name``). Any other layer (sublayers, ``subcomponent`` or unregistered kinds, layers with no
     kind) is merged into the node of the layer that brought it in. Layers that are already the root of a node are reused.
+
+    At mid level of detail, only prims of the model hierarchy are shown: prims with a model kind (or asset identity),
+    prims without kind whose reference or payload targets a model prim, and their ancestors. Every other run of prims
+    collapses into a ``<...>`` row.
     """
-    BG_CELL_ATTRS = {"bgcolor": "#EEEEEE", "fontcolor": "black"}
+    BG_CELL_ATTRS = _PRIM_ATTRS = {"bgcolor": "#EEEEEE", "fontcolor": "black"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.graph['graph'] = {'rankdir': 'RL'}
         self.graph['node'].update(color="black", fillcolor="white")
+        self._models = {}  # {(layer, prim path): bool | None}
+        self._layer_stacks = {}  # {layer: [layer, *sublayers]}
+        self._model_hierarchy = {}  # {(layer, prim path): bool}
 
     def _find_nodeid_for_dependency(self, anchor_layer, source_node_key, source_port_key, layer, dependency_info):
         asset_path, prim_path, edge_attrs, dependency_type, dependency_lod = dependency_info
@@ -536,40 +543,117 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
         return None if self._is_model(layer, prim_path) else source_node_key
 
     def _is_model(self, layer, prim_path):
+        return bool(self._model_info(layer, prim_path))
+
+    def _model_info(self, layer, prim_path):
+        """True or False when the layer stack authors a model kind or asset identity on the prim, None if nothing."""
         if not prim_path:
             if not layer.defaultPrim:
-                return False
+                return None
             prim_path = Sdf.Path(layer.defaultPrim).MakeAbsolutePath(Sdf.Path.absoluteRootPath)
-        kind = ""
-        visited = set()
-        to_visit = [layer]
-        while to_visit:  # layer stack, strongest first
-            stack_layer = to_visit.pop(0)
-            if stack_layer in visited:
-                continue
-            visited.add(stack_layer)
-            if spec := stack_layer.GetPrimAtPath(prim_path):
-                if {"identifier", "name"}.intersection(spec.assetInfo):  # Usd.ModelAPI asset identity
-                    return True
-                kind = kind or spec.kind
-            sublayers = (_find_layer(path, stack_layer, self._resolver_context) for path in stack_layer.subLayerPaths)
-            to_visit[:0] = filter(None, sublayers)
-        return bool(kind) and Kind.Registry.IsA(kind, Kind.Tokens.model)
+        key = (layer, prim_path)
+        if key not in self._models:
+            kind = ""
+            for stack_layer in self._layer_stack(layer):  # strongest first
+                if spec := stack_layer.GetPrimAtPath(prim_path):
+                    if _has_asset_identity(spec):
+                        self._models[key] = True
+                        return True
+                    kind = kind or spec.kind
+            self._models[key] = Kind.Registry.IsA(kind, Kind.Tokens.model) if kind else None
+        return self._models[key]
+
+    def _layer_stack(self, layer):
+        if (stack := self._layer_stacks.get(layer)) is None:
+            stack = self._layer_stacks[layer] = []
+            to_visit = [layer]
+            while to_visit:
+                stack_layer = to_visit.pop(0)
+                if stack_layer in stack:
+                    continue
+                stack.append(stack_layer)
+                sublayers = (_find_layer(path, stack_layer, self._resolver_context) for path in stack_layer.subLayerPaths)
+                to_visit[:0] = filter(None, sublayers)
+        return stack
 
     def _attributes(self, obj):
         if isinstance(obj, Sdf.Layer):
             return {'bgcolor': "white", 'fontcolor': "black", '__text_handlers__': [lambda text: f"<b>{text}</b>"]}
         elif isinstance(obj, Sdf.PrimSpec):
-            attrs = {'bgcolor': "#EEEEEE", 'fontcolor': "black"}
+            attrs = dict(self._PRIM_ATTRS)
             if obj.instanceable:
                 attrs['__text_handlers__'] = [lambda text: f"<b><i>{text}</i></b>"]
             return attrs
         return {}
 
+    def _in_model_hierarchy(self, spec):
+        """Whether a prim spec is a model, or an ancestor of one, as far as its own layer and its arcs tell."""
+        key = (spec.layer, spec.path)
+        if (in_hierarchy := self._model_hierarchy.get(key)) is None:
+            in_hierarchy = self._model_hierarchy[key] = (
+                self._is_model_prim(spec) or any(self._in_model_hierarchy(child) for child in _child_prims(spec))
+            )
+        return in_hierarchy
+
+    def _is_model_prim(self, spec):
+        if (is_model := self._model_info(spec.layer, spec.path)) is not None:
+            return is_model
+        # no kind authored on the prim: it is a model when the prim its arcs bring in is one
+        for arc in chain(spec.referenceList.GetAddedOrExplicitItems(), spec.payloadList.GetAddedOrExplicitItems()):
+            layer = _find_layer(arc.assetPath, spec.layer, self._resolver_context) if arc.assetPath else spec.layer
+            if layer and self._is_model(layer, arc.primPath):
+                return True
+        return False
+
     def _lod_for_item(self, obj, info, anchor):
         if isinstance(obj, Sdf.Layer):  # merged layers are details of the asset
             return _graph._LOD.LOW if obj == anchor else _graph._LOD.MID
+        if isinstance(obj, Sdf.PrimSpec) and info in {"", "references", "payload"}:
+            return _graph._LOD.MID if self._in_model_hierarchy(obj) else _graph._LOD.HIGH
         return super()._lod_for_item(obj, info, anchor)
+
+    def _update_node_from_layer(self, node_id, layer, anchor):
+        items = self.nodes[node_id]._data['items']
+        if layer in items._maps_by_layer:
+            return
+        super()._update_node_from_layer(node_id, layer, anchor)
+        # At mid detail, prims outside the model hierarchy collapse into a "<...>" row, placed where the first one of
+        # them was under their closest visible ancestor (or layer).
+        LOD = _graph._LOD
+        layer_items = items._maps_by_layer[layer]
+        ports = self.nodes[node_id]._data['visited_layer_spec_path_ports'][layer]
+        prim_ports = {path: port for path, port in ports.items() if isinstance(path, Sdf.Path) and path.IsPrimPath()}
+        collapsed_into = {}  # {hidden prim port: port of its closest visible ancestor or layer}
+        for path, port in prim_ports.items():
+            ancestor = path.GetParentPath()
+            while ancestor != Sdf.Path.absoluteRootPath and ancestor not in prim_ports:  # skip variant selections
+                ancestor = ancestor.GetParentPath()
+            ancestor_port = prim_ports.get(ancestor, ports[Sdf.Path.absoluteRootPath])
+            if layer_items[port].lod == LOD.HIGH and layer_items[ancestor_port].lod != LOD.HIGH:
+                collapsed_into[port] = ancestor_port
+
+        if not collapsed_into:
+            return
+        new_port = count(max(items) + 1)
+        result, collapsed = {}, set()
+        for port, item in layer_items.items():
+            if (ancestor_port := collapsed_into.get(port)) is not None and ancestor_port not in collapsed:
+                collapsed.add(ancestor_port)
+                result[next(new_port)] = _graph._TableItem(LOD.MID, item.depth, "<...>", "", self._PRIM_ATTRS, max_lod=LOD.MID)
+            result[port] = item
+        layer_items.clear()  # update in place: the node's items chain this same mapping
+        layer_items.update(result)
+
+
+def _has_asset_identity(spec):
+    return bool({"identifier", "name"}.intersection(spec.assetInfo))  # Usd.ModelAPI asset info
+
+
+def _child_prims(spec):
+    yield from spec.nameChildren
+    for variant_set in spec.variantSets.values():
+        for variant in variant_set.variants.values():
+            yield from variant.primSpec.nameChildren
 
 
 def _launch_asset_structure_browser(root_layer, parent, resolver_context, recursive=False):

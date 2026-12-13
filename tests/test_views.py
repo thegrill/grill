@@ -939,6 +939,40 @@ class TestViews(unittest.TestCase):
         view.view(graph.nodes)
         self.assertEqual(len(view._nodes_map), 3)
 
+    def test_asset_structure_openusd_mid_lod_model_hierarchy(self):
+        """At mid detail only the model hierarchy is shown, everything else collapses into "<...>" rows."""
+        layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot))
+        graph = _diagrams._AssetStructureGraphOpenUSD()
+        graph._expand_dependencies([graph._add_node_from_layer(layer)], recursive=True)
+
+        nodes = {root.GetDisplayName(): node for root, node in graph._node_by_root_layer.items()}
+
+        def rows(root_name, lod):
+            items, ports = graph.nodes[nodes[root_name]]._data['items'], graph.nodes[nodes[root_name]]._data['ports'][lod]
+            return [items[port].key for port in sorted(ports, key=ports.get)]
+
+        mid = _graph._LOD.MID
+        self.assertEqual(rows("ParkingLot.usda", mid), [
+            "ParkingLot.usda", "subLayers", "ParkingLot",  # assembly
+            "<...>",  # Ground (no kind) and Car_3 (internal reference to a prim without kind)
+            "Van_1", "references", "Car_2", "references", "Car_1", "references",  # no kind, but they reference models
+            "Ground.usda", "<...>",
+            "ParkingLot_lights.usda", "<...>",
+        ])
+        self.assertEqual(rows("Car.usda", mid), [
+            "Car.usda", "Car", "payload",  # component
+            "Car_geom.usda", "<...>",
+            "Wheel.usda", "<...>",  # subcomponent
+        ])
+        self.assertEqual(rows("Van.usda", mid), [
+            "Van.usda", "subLayers", "Van",  # component kind authored on its sublayer
+            "Van_model.usda", "Van", "<...>",
+        ])
+        for root_name, node in nodes.items():  # high detail shows every item but the "<...>" ones
+            high = rows(root_name, _graph._LOD.HIGH)
+            self.assertNotIn("<...>", high)
+            self.assertEqual(len(high) + rows(root_name, mid).count("<...>"), len(graph.nodes[node]._data['items']))
+
     def test_asset_structure_openusd_scenario(self):
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario))
         graph = _diagrams._AssetStructureGraphOpenUSD()
