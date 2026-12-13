@@ -10,7 +10,7 @@ document.addEventListener("DOMContentLoaded", () => {
     slider.setAttribute("aria-label", `${images[0].alt} / ${images[1].alt}`);
     slider.addEventListener("input", () => stage.style.setProperty("--position", `${slider.value}%`));
     stage.append(...images, slider);
-    for (const image of images) {  // when short of space, the label's start is ellipsized and its end (e.g. VIA_SVG=0) kept
+    for (const image of images) {  // narrow images show only the end of the label (see custom.css)
       const end = image.alt.split("_").slice(-2).join("_");
       const label = Object.assign(document.createElement("span"), {className: "image-compare-label", title: image.alt});
       label.append(

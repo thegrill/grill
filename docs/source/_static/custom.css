@@ -34,6 +34,7 @@ div.xl\:hidden {
 .image-compare-stage {
     --position: 50%;
     position: relative;
+    container-type: inline-size;
     line-height: 0;
     user-select: none;
 }
@@ -114,6 +115,16 @@ div.xl\:hidden {
 
 .image-compare-label .end {
     flex-shrink: 0;
+}
+
+@container (max-width: 520px) {  /* narrow images keep only the label's end, e.g. "…VIA_SVG=0" */
+    .image-compare-label .start {
+        display: none;
+    }
+
+    .image-compare-label .end::before {
+        content: "…";
+    }
 }
 
 .image-compare-label:first-of-type {
