@@ -15,6 +15,4 @@ except ImportError:
 
 # Editable installs skip grill.pth, which registers the USDView plugin.
 _plug_info = Path(__file__).parent.parent / "grill" / "resources" / "usd" / "plugInfo.json"
-_plugin_paths = os.environ.get("PXR_PLUGINPATH_NAME", "")
-if _plug_info.name not in _plugin_paths:
-    os.environ["PXR_PLUGINPATH_NAME"] = os.pathsep.join(filter(None, [str(_plug_info), _plugin_paths]))
+os.environ["PXR_PLUGINPATH_NAME"] = f"{_plug_info}{os.pathsep}{os.environ.get('PXR_PLUGINPATH_NAME', '')}"

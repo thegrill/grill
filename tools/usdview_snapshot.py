@@ -48,8 +48,8 @@ def main(argv):
     args = parser.parse_args(argv[:split])
     args.out.mkdir(parents=True, exist_ok=True)
 
-    if _PLUG_INFO.name not in (paths := os.environ.get("PXR_PLUGINPATH_NAME", "")):  # editable installs skip grill.pth
-        os.environ["PXR_PLUGINPATH_NAME"] = os.pathsep.join(filter(None, [str(_PLUG_INFO), paths]))
+    # editable installs skip grill.pth
+    os.environ["PXR_PLUGINPATH_NAME"] = f"{_PLUG_INFO}{os.pathsep}{os.environ.get('PXR_PLUGINPATH_NAME', '')}"
     os.environ.pop("QT_QPA_PLATFORM", None)  # offscreen has no OpenGL
     os.environ.setdefault("GRILL_SVG_VIEW_AS_PIXMAP", "1")  # QWebEngineView can't be grabbed
     if getattr(os, "geteuid", lambda: 1)() == 0:
