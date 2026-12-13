@@ -10,4 +10,3 @@ docs/make.bat
 .venv/
 .coverage
 .pytest_cache/
-qc_snapshots/

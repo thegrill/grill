@@ -30,12 +30,10 @@ Cloud sessions also have test assets in `/opt/grill-assets`: `Kitchen_set/Kitche
 
 ## Visual QC
 
-For UI or docs changes, capture before and after and inspect the PNGs (written to `qc_snapshots/`).
-See each tool's docstring for options.
+For UI or docs changes, capture before and after screenshots and inspect them.
 
 ```bash
-/opt/grill-usd/bin/python docs/usdview_snapshot.py <stage.usda> --select <prim> --menu "Prim Composition"
-.venv/bin/python docs/graph_views_snapshot.py
+.venv/bin/python docs/graph_views_snapshot.py  # see its docstring for options
 ```
 
 `graph_views_snapshot.py` writes the graph view images in `docs/source/images/` from ALab. After changing those views,
