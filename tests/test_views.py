@@ -875,6 +875,30 @@ class TestViews(unittest.TestCase):
 
 
 
+    def test_plug_position_with_rows_of_different_heights(self):
+        """Plugs are placed at the center of their table row, also when rows above have different heights."""
+        tall_value = "<br/>".join(map(str, range(15)))
+        rows = [("title", "title"), ("tall", tall_value), ("target", "target")]
+        label = '<<table border="1" cellspacing="2" style="ROUNDED">'
+        label += "".join(f'<tr><td port="{port}">{text}</td></tr>' for port, text in rows)
+        label += '</table>>'
+        graph = _graph.nx.MultiDiGraph()
+        graph.add_node("source", label="source")
+        graph.add_node("table", shape="none", label=label, ports=[port for port, __ in rows])
+        graph.add_edge("source", "table", headport="target")
+
+        viewer = _graph.GraphView()
+        viewer._graph = graph
+        viewer.view(graph.nodes)
+        edge = next(item for item in viewer.scene().items() if isinstance(item, _graph._Edge))
+        node = viewer._nodes_map["table"]
+        plug_y = (edge._line.p2() - node.pos()).y()
+        height = node.boundingRect().height()
+        # A single text line is much shorter than the tall row, so the target row center is close to the bottom.
+        # Splitting the node height evenly between the 3 rows would place it at 5/6 of the height instead.
+        self.assertGreater(plug_y / height, 0.9)
+        self.assertLess(plug_y, height)
+
     def test_zoom(self):
         """Zoom is triggered by ctrl + mouse wheel"""
         view = _graph._GraphicsViewport()
