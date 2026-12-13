@@ -15,6 +15,7 @@ from xml.etree import ElementTree
 
 _IMAGES = Path(__file__).resolve().parent / "source" / "images"
 _SIZE = (1000, 720)
+_SCALE = 1.0  # pixels per graphviz point
 _PRIM = "/root/shelf01/chemistry_bottle01_0004"
 # image stem: (widget, environment variable, value, text of the node to center on)
 _SHOTS = {
@@ -27,23 +28,25 @@ _SHOTS = {
 }
 
 
-def _svg_point(svg_path, text):
-    """Center of the first SVG <text> matching ``text``, as a fraction of the document size."""  # graphviz: scale(1 1) rotate(0) translate(x y)
+def _svg_node(svg_path, text):
+    """ID of the graphviz node with a ``text`` line, its offset (graphviz translates all nodes) and the document width."""
     root = ElementTree.parse(svg_path).getroot()
-    ns = {"svg": "http://www.w3.org/2000/svg"}
-    *_, width, height = map(float, root.get("viewBox").split())
-    tx, ty = map(float, root.find("svg:g", ns).get("transform").split("translate(")[1].rstrip(")").split())
-    node = next(t for t in root.iter("{http://www.w3.org/2000/svg}text") if t.text == text)
-    return (float(node.get("x")) + tx) / width, (float(node.get("y")) + ty) / height
+    graph = root.find("{http://www.w3.org/2000/svg}g")  # transform="scale(1 1) rotate(0) translate(x y)"
+    offset = map(float, graph.get("transform").split("translate(")[1].rstrip(")").split())
+    node = next(g for g in graph.iter() if g.get("class") == "node" and any(t.text == text for t in g.iter("{http://www.w3.org/2000/svg}text")))
+    return node.get("id"), tuple(offset), float(root.get("viewBox").split()[2])
 
 
 def _capture(stage_path, widget, focus, out):
     from pxr import Usd
     from grill.views import description, _graph
-    from grill.views._qt import QtCore, QtGui, QtWidgets
+    from grill.views._qt import QtCore, QtGui, QtSvg, QtWidgets
 
     app = QtWidgets.QApplication([])
     app.setStyleSheet("QGraphicsView { background: rgb(56, 56, 56); }")  # USDView's, where these were first taken
+    font = app.font()
+    font.setPixelSize(13)  # close to the 14pt text graphviz sizes nodes for, so interactive nodes match the SVG ones
+    app.setFont(font)
     stage = Usd.Stage.Open(str(stage_path))
     if widget == "connections":
         dialog = description._ConnectableAPIViewer()
@@ -77,21 +80,36 @@ def _capture(stage_path, widget, focus, out):
     viewport = view.viewport() if isinstance(view, QtWidgets.QAbstractScrollArea) else view
 
     def center():
+        # Every mode draws at _SCALE pixels per graphviz point, centered on the same node, so images of a widget overlay.
         if isinstance(view, QtWidgets.QGraphicsView):
-            if isinstance(view, _graph.GraphView):
-                point = next(n for n in view._nodes_map.values() if focus in n.toPlainText()).sceneBoundingRect().center()
-            else:
-                x, y = _svg_point(svg_paths[-1], focus)
-                rect = view._svg_item.boundingRect()
-                point = QtCore.QPointF(rect.width() * x, rect.height() * y)
+            if isinstance(view, _graph.GraphView):  # scene units are graphviz points
+                node = next(n for n in view._nodes_map.values() if focus in n.toPlainText().splitlines())
+                point, scale = node.sceneBoundingRect().center(), _SCALE
+            else:  # pixmap of the SVG, rendered larger than its size in points
+                node_id, (tx, ty), width = _svg_node(svg_paths[-1], focus)
+                pixels_per_point = view._svg_item.boundingRect().width() / width
+                point = (QtSvg.QSvgRenderer(svg_paths[-1]).boundsOnElement(node_id).center() + QtCore.QPointF(tx, ty)) * pixels_per_point
+                scale = _SCALE / pixels_per_point
+                view.setBackgroundBrush(QtCore.Qt.white)
+            view.resetTransform()
+            view.scale(scale, scale)
+            margin = max(_SIZE) / scale  # room to center on nodes near the edges
+            view.setSceneRect(view.scene().itemsBoundingRect().adjusted(-margin, -margin, margin, margin))
             view.centerOn(point)
             QtCore.QTimer.singleShot(1000, lambda: grab(view.mapFromScene(point)))
-        else:  # QWebEngineView: scroll in the page, then report where the focus ended up
+        else:  # QWebEngineView: pad and size the SVG in pixels, then scroll the node to the center
             view.page().runJavaScript(
-                f"(() => {{const t = [...document.querySelectorAll('text')].find(t => t.textContent === {json.dumps(focus)});"
-                "let r = t.getBoundingClientRect();"
+                "(() => {"
+                f"const svg = document.documentElement, margin = {max(_SIZE) / _SCALE};"
+                "const [x, y, w, h] = svg.getAttribute('viewBox').split(' ').map(Number);"
+                "svg.setAttribute('viewBox', `${x - margin} ${y - margin} ${w + 2 * margin} ${h + 2 * margin}`);"
+                f"svg.setAttribute('width', `${{(w + 2 * margin) * {_SCALE}}}px`);"
+                f"svg.setAttribute('height', `${{(h + 2 * margin) * {_SCALE}}}px`);"
+                "const node = [...document.querySelectorAll('g.node')].find("
+                f"g => [...g.querySelectorAll('text')].some(t => t.textContent === {json.dumps(focus)}));"
+                "let r = node.getBoundingClientRect();"
                 "window.scrollBy(r.x + r.width / 2 - innerWidth / 2, r.y + r.height / 2 - innerHeight / 2);"
-                "r = t.getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]);})()",
+                "r = node.getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]);})()",
                 0,
                 lambda xy: QtCore.QTimer.singleShot(1000, lambda: grab(QtCore.QPoint(*map(round, json.loads(xy))))),
             )
@@ -101,9 +119,6 @@ def _capture(stage_path, widget, focus, out):
         screen = QtGui.QGuiApplication.primaryScreen().grabWindow(0)
         rect = QtCore.QRect(0, 0, *_SIZE)
         rect.moveCenter(viewport.mapToGlobal(focus_point))
-        bounds = QtCore.QRect(viewport.mapToGlobal(QtCore.QPoint(0, 0)), viewport.size())  # stay within the view
-        rect.moveLeft(max(bounds.left(), min(rect.left(), bounds.right() - rect.width())))
-        rect.moveTop(max(bounds.top(), min(rect.top(), bounds.bottom() - rect.height())))
         ok = screen.copy(rect).save(str(out), quality=90)
         print(f"wrote {out}" if ok else f"could not write {out}")
         app.exit(0 if ok else 1)
