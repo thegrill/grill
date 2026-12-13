@@ -485,5 +485,3 @@ class _ColumnHeaderMixin:
         except AttributeError:
             header = self.header()  # Trees
         header._updateVisualSections(min(header.options_by_index))
-
-
