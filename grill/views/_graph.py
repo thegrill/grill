@@ -2,15 +2,16 @@
 from __future__ import annotations
 
 import os
+import html
 import math
 import enum
-import sys
 import typing
 import logging
 import tempfile
 import configparser
 import networkx as nx
 from itertools import chain
+from dataclasses import dataclass
 from functools import cache
 from collections import ChainMap, OrderedDict
 
@@ -247,13 +248,10 @@ class _Node(QtWidgets.QGraphicsTextItem):
     def paint(self, painter: QtGui.QPainter, option: QtWidgets.QStyleOptionGraphicsItem, widget: QtWidgets.QWidget) -> None:
         painter.setRenderHints(QtGui.QPainter.Antialiasing)
         painter.setPen(self._pen)
-        painter.setPen(QtGui.QPen(QtGui.QColor("#E0E0E0"), 0, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap, QtCore.Qt.RoundJoin))
         rect_path = QtGui.QPainterPath()
-        # round_args = self.boundingRect().adjusted(1, 1, -1, -1), 6, 6
-        round_args = self.boundingRect(), 0, 0
+        round_args = self.boundingRect().adjusted(1, 1, -1, -1), 6, 6
         rect_path.addRoundedRect(*round_args)
-        # painter.fillPath(rect_path, self._fillcolor)
-        painter.fillPath(rect_path, QtGui.QColor("#E0E0E0"))
+        painter.fillPath(rect_path, self._fillcolor)
         painter.drawRoundedRect(*round_args)
         return super().paint(painter, option, widget)
 
@@ -449,11 +447,11 @@ class _Edge(QtWidgets.QGraphicsItem):
             return
         elif is_source_port_used and _source_port not in self._source._ports:
             self.setVisible(False)
-            print(f"Port {_source_port} from edge {self} not visibile on {self._source}. Deactivating")
+            _logger.debug(f"Port {_source_port} from edge {self} not visible on {self._source}. Deactivating")
             return
         elif is_target_port_used and _target_port not in self._target._ports:
             self.setVisible(False)
-            print(f"Port {_target_port} from edge {self} not visibile on {self._target}. Deactivating")
+            _logger.debug(f"Port {_target_port} from edge {self} not visible on {self._target}. Deactivating")
             return
         self.setVisible(True)
         self.prepareGeometryChange()
@@ -1104,21 +1102,13 @@ class _GraphSVGViewer(_DotViewer):
         self._graph = graph
 
 
-####
-import html
 _TOTAL_SPAN = object()
 _BORDER_COLOR = "#E0E0E0"
 _BG_SPACE_COLOR = "#FAFAFA"
 _BG_CELL_COLOR = "#FFFFFF"
 
-from dataclasses import dataclass
 
-_item_cls_kwargs = dict(frozen=True)
-if sys.version_info.minor > 9:
-    _item_cls_kwargs.update(slots=True)
-
-
-@dataclass(**_item_cls_kwargs)
+@dataclass(frozen=True, slots=True)
 class _TableItem:
     lod: _LOD
     depth: int
