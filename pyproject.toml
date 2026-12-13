@@ -1,3 +1,11 @@
 [build-system]
 requires = ["setuptools >= 40.6.0", "wheel"]
 build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# pydot uses pre-PEP8 pyparsing APIs, deprecated since pyparsing 3.3
+filterwarnings = [
+    "error",
+    "ignore::DeprecationWarning",
+]

@@ -42,9 +42,32 @@ jobs:
           python -m pip install ${{ matrix.install-arguments }}
       - name: Test
         run: |
-          # pydot uses pre-PEP8 pyparsing APIs; pyparsing 3.3+ emits DeprecationWarnings under error mode.
-          PYTHONWARNINGS=error,ignore::DeprecationWarning pytest --cov --durations=10 .
+          pytest --cov --durations=10
         # https://github.com/marketplace/actions/codecov
+      - name: Codecov Report
+        uses: codecov/codecov-action@v4
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  usdview:  # full OpenUSD from conda-forge (usd-core lacks USDView)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: environment.yml
+          cache-environment: true
+      - name: Install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1
+          python -m pip install --no-deps -e .
+      - name: Test
+        run: |
+          pytest --cov --durations=10
       - name: Codecov Report
         uses: codecov/codecov-action@v4
         env:
