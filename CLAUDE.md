@@ -39,8 +39,11 @@ See each tool's docstring for options.
 ```bash
 /opt/grill-usd/bin/python docs/usdview_snapshot.py <stage.usda> --select <prim> --menu "Prim Composition"
 .venv/bin/python docs/docs_snapshot.py --build api.html
-.venv/bin/python docs/graph_views_snapshot.py  # re-creates the environment_variables.rst images from ALab
+.venv/bin/python docs/graph_views_snapshot.py
 ```
+
+`graph_views_snapshot.py` writes the graph view images in `docs/source/images/` from ALab. After changing those views,
+re-run it and commit the updated images so the docs show the current GUI.
 
 ## Gotchas
 
