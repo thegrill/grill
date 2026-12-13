@@ -2,14 +2,14 @@
 
 Needs the docs extra and playwright (``python -m playwright install chromium`` outside cloud sessions).
 
-    python tools/docs_snapshot.py --build api.html views.html
+    python docs/docs_snapshot.py --build api.html views.html
 """
 import sys
 import argparse
 import subprocess
 from pathlib import Path
 
-_DOCS = Path(__file__).resolve().parent.parent / "docs"
+_DOCS = Path(__file__).resolve().parent
 _CLOUD_CHROMIUM = Path("/opt/pw-browsers/chromium")
 
 

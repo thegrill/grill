@@ -2,8 +2,8 @@
 
 Needs ``pxr.Usdviewq`` (see environment.yml). Without a DISPLAY it re-launches itself under xvfb-run.
 
-    python tools/usdview_snapshot.py stage.usda --select /prim --menu "Prim Composition"
-    python tools/usdview_snapshot.py stage.usda --all -- --camera /cam   # args after -- go to usdview
+    python docs/usdview_snapshot.py stage.usda --select /prim --menu "Prim Composition"
+    python docs/usdview_snapshot.py stage.usda --all -- --camera /cam   # args after -- go to usdview
 """
 import os
 import re

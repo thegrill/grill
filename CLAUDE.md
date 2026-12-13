@@ -33,8 +33,8 @@ For UI or docs changes, capture before and after and inspect the PNGs (written t
 See each tool's docstring for options.
 
 ```bash
-/opt/grill-usd/bin/python tools/usdview_snapshot.py <stage.usda> --select <prim> --menu "Prim Composition"
-.venv/bin/python tools/docs_snapshot.py --build api.html
+/opt/grill-usd/bin/python docs/usdview_snapshot.py <stage.usda> --select <prim> --menu "Prim Composition"
+.venv/bin/python docs/docs_snapshot.py --build api.html
 ```
 
 ## Gotchas
