@@ -4,8 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Same policy CI used to pass via PYTHONWARNINGS: warnings are errors, except DeprecationWarning
-# (pydot relies on pre-PEP8 pyparsing APIs; pyparsing 3.3+ deprecates them).
+# pydot uses pre-PEP8 pyparsing APIs, deprecated since pyparsing 3.3
 filterwarnings = [
     "error",
     "ignore::DeprecationWarning",

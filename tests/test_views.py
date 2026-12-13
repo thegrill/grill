@@ -21,7 +21,7 @@ except ImportError as exc:
 from grill.views import description, sheets, create, _attributes, stats, _core, _graph, _qt
 from grill.views._qt import QtWidgets, QtCore, QtGui
 
-try:  # conda-forge PySide6 and some DCC apps ship without QtWebEngine
+try:
     importlib.import_module(f"{QtWidgets.__package__}.QtWebEngineWidgets")
     _HAS_WEB_ENGINE = True
 except ImportError:
@@ -395,8 +395,7 @@ class TestViews(unittest.TestCase):
             # create a temporary file loadable by our image tab
             image = QtGui.QImage(QtCore.QSize(1, 1), QtGui.QImage.Format_RGB888)
             image.fill(QtGui.QColor(255, 0, 0))
-            # keep the test bed untouched: write the image to a temporary directory
-            targetpath = str(Path(tempfile.mkdtemp()) / _test_bed.with_suffix(".jpg").name)
+            targetpath = str(Path(tempfile.mkdtemp()) / "image.jpg")
             image.save(targetpath, "JPG")
             browser._on_identifier_requested(anchor, targetpath)
 
@@ -461,15 +460,9 @@ class TestViews(unittest.TestCase):
         stage = Usd.Stage.Open(str(_test_bed))
         widget = stats.StageStats(stage=stage)
         self.assertGreater(widget._usd_tree.topLevelItemCount(), 1)
-        # exercise the fallback path for environments without QtCharts (e.g. Maya-2025, conda-forge PySide6)
-        current = getattr(_qt, "QtCharts", None)
-        if current is not None:
-            del _qt.QtCharts
-        try:
+        with mock.patch.dict(_qt.__dict__):
+            _qt.__dict__.pop("QtCharts", None)
             stats.StageStats(stage=stage)
-        finally:
-            if current is not None:
-                _qt.QtCharts = current
 
     def test_graph_views(self):
         viewer = _graph.GraphView()
@@ -609,7 +602,6 @@ class TestViews(unittest.TestCase):
             mock.patch(f"grill.views._graph.drawing.nx_pydot.graphviz_layout", new=_test_positions),
         ):
             self.addCleanup(setattr, _graph, "_USE_SVG_VIEWPORT", _graph._USE_SVG_VIEWPORT)
-            # pixmap_enabled=False requires QtWebEngine
             svg_viewer_modes = (True, False) if _HAS_WEB_ENGINE else (True,)
             for cls in _graph.GraphView, _graph._GraphSVGViewer:
                 for pixmap_enabled in (svg_viewer_modes if cls == _graph._GraphSVGViewer else (False,)):

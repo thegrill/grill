@@ -41,7 +41,6 @@ jobs:
           python -m pip install pytest pytest-cov codecov
           python -m pip install ${{ matrix.install-arguments }}
       - name: Test
-        # warnings-as-errors policy lives in pyproject.toml ([tool.pytest.ini_options])
         run: |
           pytest --cov --durations=10
         # https://github.com/marketplace/actions/codecov
@@ -50,9 +49,7 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
-  # Full OpenUSD from conda-forge: brings pxr.Usdviewq (not on PyPI) so tests/test_usdview.py runs,
-  # and PySide6 without QtWebEngine / QtCharts (as in some DCC apps).
-  usdview:
+  usdview:  # full OpenUSD from conda-forge (usd-core lacks USDView)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -71,7 +68,6 @@ jobs:
         run: |
           pytest --cov --durations=10
       - name: USDView snapshots
-        # Visual QC: renders the test bed with Storm (software OpenGL) and captures every Grill widget.
         run: |
           python tools/usdview_snapshot.py tests/mini_test_bed/main-world-test.1.usda --all \
             --select /Catalogue/Model/Blocks/Block_With_Inherited_Windows --out qc_snapshots
@@ -80,7 +76,6 @@ jobs:
         with:
           name: usdview-snapshots
           path: qc_snapshots/
-          if-no-files-found: ignore
       - name: Codecov Report
         uses: codecov/codecov-action@v4
         env:

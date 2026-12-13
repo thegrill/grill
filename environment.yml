@@ -1,13 +1,5 @@
-# Full OpenUSD development environment (USDView, sdffilter, usdrecord, usdcat, ...) from conda-forge.
-# usd-core from PyPI (used by CI and the ".[full]" extra) has no USDView; use this env for
-# tests/test_usdview.py and visual QC with tools/usdview_snapshot.py.
-#
-#   conda env create -f environment.yml          # or: micromamba create -f environment.yml
-#   conda activate grill-usd
+# Full OpenUSD (usdview, sdffilter, usdrecord), which usd-core from PyPI lacks. After creating it:
 #   python -m pip install --no-deps -e .
-#
-# Note: conda-forge PySide6 ships without QtWebEngine and QtCharts (like some DCC apps), which
-# the tests account for. For OpenUSD source builds see the notes in setup.cfg.
 name: grill-usd
 channels:
   - conda-forge
