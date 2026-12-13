@@ -709,6 +709,22 @@ class TestViews(unittest.TestCase):
         widget.setLOD(new_nodes_to_view, _graph._LOD.MID)
         widget._export_svg()
 
+    def test_asset_structure_expand_all_after_expand_next(self):
+        """Expanding all dependencies reaches the full structure also when the first level was expanded already."""
+        layer = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario))
+        expected = _diagrams._AssetStructureGraph()
+        expected._expand_dependencies([expected._add_node_from_layer(layer)], recursive=True)
+        self.assertEqual(len(expected.nodes), 4)  # scenario, factory, loading_dock and barrel
+
+        graph = _diagrams._AssetStructureGraph()
+        root = graph._add_node_from_layer(layer)
+        graph._expand_dependencies([root], recursive=False)
+        self.assertEqual(len(graph.nodes), 3)  # barrel is a dependency of the second level
+        updated = graph._expand_dependencies([root], recursive=True)
+        self.assertEqual(set(graph._node_by_root_layer), set(expected._node_by_root_layer))
+        self.assertEqual(len(graph.edges), len(expected.edges))
+        self.assertTrue(updated)
+
     def test_asset_structure_conversion(self):
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario))
         graph = _diagrams._AssetStructureGraph()
@@ -874,6 +890,30 @@ class TestViews(unittest.TestCase):
         }
 
 
+
+    def test_plug_position_with_rows_of_different_heights(self):
+        """Plugs are placed at the center of their table row, also when rows above have different heights."""
+        tall_value = "<br/>".join(map(str, range(15)))
+        rows = [("title", "title"), ("tall", tall_value), ("target", "target")]
+        label = '<<table border="1" cellspacing="2" style="ROUNDED">'
+        label += "".join(f'<tr><td port="{port}">{text}</td></tr>' for port, text in rows)
+        label += '</table>>'
+        graph = _graph.nx.MultiDiGraph()
+        graph.add_node("source", label="source")
+        graph.add_node("table", shape="none", label=label, ports=[port for port, __ in rows])
+        graph.add_edge("source", "table", headport="target")
+
+        viewer = _graph.GraphView()
+        viewer._graph = graph
+        viewer.view(graph.nodes)
+        edge = next(item for item in viewer.scene().items() if isinstance(item, _graph._Edge))
+        node = viewer._nodes_map["table"]
+        plug_y = (edge._line.p2() - node.pos()).y()
+        height = node.boundingRect().height()
+        # A single text line is much shorter than the tall row, so the target row center is close to the bottom.
+        # Splitting the node height evenly between the 3 rows would place it at 5/6 of the height instead.
+        self.assertGreater(plug_y / height, 0.9)
+        self.assertLess(plug_y, height)
 
     def test_zoom(self):
         """Zoom is triggered by ctrl + mouse wheel"""

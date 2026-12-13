@@ -80,6 +80,23 @@ def _get_html_table_from_ports(**ports):
     return label
 
 
+def _table_row_centers(document: QtGui.QTextDocument) -> dict[int, float]:
+    """{row_index: vertical_center} for the first table of an HTML document, in document coordinates."""
+    tables = (frame for frame in document.rootFrame().childFrames() if isinstance(frame, QtGui.QTextTable))
+    if not (table := next(tables, None)):
+        return {}
+    layout = document.documentLayout()
+    centers = {}
+    for row in range(table.rows()):
+        rect = QtCore.QRectF()
+        for column in range(table.columns()):
+            cell = table.cellAt(row, column)
+            if cell.row() == row:  # skip cells spanning from a previous row
+                rect = rect.united(layout.blockBoundingRect(cell.firstCursorPosition().block()))
+        centers[row] = rect.center().y()
+    return centers
+
+
 def _get_ports_from_label(label) -> dict[str, str]:
     if not label.startswith("{"):  # Only for record labels.
         raise ValueError(f"Label needs to start with '{{' to extract ports from it, for example: '{{<port1>item|<port2>another_item}}'. Got label: '{label}'")
@@ -198,9 +215,22 @@ class _Node(QtWidgets.QGraphicsTextItem):
         self.setFlag(QtWidgets.QGraphicsItem.ItemSendsGeometryChanges)
         self.setCacheMode(QtWidgets.QGraphicsItem.DeviceCoordinateCache)
 
+    def setHtml(self, html):
+        super().setHtml(html)
+        self._row_centers = None  # computed on demand, see _port_y
+
+    def _port_y(self, port):
+        """Vertical center of the label table row that a port refers to, from Qt's own layout of the label.
+
+        Rows can have different heights (e.g. multi-line values), so this can not be inferred from the row index alone.
+        """
+        if self._row_centers is None:
+            self._row_centers = _table_row_centers(self.document())
+        return self._row_centers.get(self._ports[port], self.boundingRect().center().y())
+
     @property
     def _ports(self):
-        # {port_graphviz_identifier: index_for_edge_connectivity}
+        # {port_graphviz_identifier: table_row_index}
         from_data = self._ports_from_data
         if from_data is None:
             return self._ports_from_label
@@ -400,13 +430,7 @@ class _Edge(QtWidgets.QGraphicsItem):
             }
             return
 
-        outer_shift = 10  # surrounding rect has ~5 px top and bottom
-        max_port_idx = max(node._ports.values()) + 1
-        port_index = node._ports[port]
-
-        port_size = (bounds.height() - outer_shift) / max_port_idx
-        y_pos = (port_index * port_size) + (port_size / 2) + (outer_shift / 2)
-
+        y_pos = node._port_y(port)
         port_positions[node, port] = {
             0: QtCore.QPointF(0, y_pos),  # left
             1: QtCore.QPointF(bounds.right(), y_pos),  # right

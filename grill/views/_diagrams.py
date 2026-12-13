@@ -218,8 +218,8 @@ class _AssetStructureGraph(nx.MultiDiGraph):
                 resolved.setdefault(port, {}).update(port_dependencies)
 
             visited_nodes.add(key)
-            if recursive:
-                nodes_to_process.update(updated_nodes)
+            if recursive:  # continue with every dependency, including the ones expanded previously
+                nodes_to_process.update(self.successors(key))
 
         for node in updated_nodes:  # Prepare all nodes modified, clients must report modified nodes
             self._prepare_for_display(node)
