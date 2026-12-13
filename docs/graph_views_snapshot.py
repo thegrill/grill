@@ -19,7 +19,7 @@ _PRIM = "/root/shelf01/chemistry_bottle01_0004"
 # text lines) moved by an offset in graphviz points, and drawn at a scale in pixels per graphviz point.
 _FRAMING = {  # widget: (node text, offset, scale, image size)
     "connections": ("full_normal_texture", (72, 0), 1.12, (1000, 720)),
-    "layerstack": ("chemistry_bottle01.usda", (18, -29), 1.4, (1000, 720)),  # layer nodes; legend runs off the left
+    "layerstack": ("chemistry_bottle01.usda", (29, -40), 1.3, (1000, 720)),  # legend and display_high mesh run off the sides
     "prim": ("</root> (5)", (0, 0), 1.0, (1000, 720)),
 }
 _SHOTS = {  # image stem: (widget, environment variable, value)
@@ -58,7 +58,9 @@ def _capture(stage_path, widget, out):
         target = dialog._graph_view
     elif widget == "layerstack":
         dialog = description.LayerStackComposition()
-        dialog.setPrimPaths([_PRIM])
+        dialog._graph_precise_source_ports.setChecked(True)
+        prims = Usd.PrimRange(stage.GetPrimAtPath(_PRIM), Usd.TraverseInstanceProxies())
+        dialog.setPrimPaths(prim.GetPath() for prim in prims)  # descendants bring the mesh payloads
         target = dialog._graph_view
         splitter = target.parent()
         splitter.setSizes([200, splitter.sizes()[1], 1400])  # make room for the graph
