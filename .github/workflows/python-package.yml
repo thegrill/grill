@@ -63,20 +63,11 @@ jobs:
       - name: Install
         run: |
           sudo apt-get update
-          sudo apt-get install -y libegl1 xvfb
+          sudo apt-get install -y libegl1
           python -m pip install --no-deps -e .
       - name: Test
         run: |
           pytest --cov --durations=10
-      - name: USDView snapshots
-        run: |
-          python docs/usdview_snapshot.py tests/mini_test_bed/main-world-test.1.usda --all \
-            --select /Catalogue/Model/Blocks/Block_With_Inherited_Windows --out qc_snapshots
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: usdview-snapshots
-          path: qc_snapshots/
       - name: Codecov Report
         uses: codecov/codecov-action@v4
         env:
