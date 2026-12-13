@@ -7,3 +7,9 @@ grill.egg-info/
 docs/build/
 docs/Makefile
 docs/make.bat
+.venv/
+.coverage
+coverage.xml
+.pytest_cache/
+# visual QC output from tools/usdview_snapshot.py
+qc_snapshots/

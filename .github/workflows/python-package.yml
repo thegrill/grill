@@ -41,10 +41,46 @@ jobs:
           python -m pip install pytest pytest-cov codecov
           python -m pip install ${{ matrix.install-arguments }}
       - name: Test
+        # warnings-as-errors policy lives in pyproject.toml ([tool.pytest.ini_options])
         run: |
-          # pydot uses pre-PEP8 pyparsing APIs; pyparsing 3.3+ emits DeprecationWarnings under error mode.
-          PYTHONWARNINGS=error,ignore::DeprecationWarning pytest --cov --durations=10 .
+          pytest --cov --durations=10
         # https://github.com/marketplace/actions/codecov
+      - name: Codecov Report
+        uses: codecov/codecov-action@v4
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  # Full OpenUSD from conda-forge: brings pxr.Usdviewq (not on PyPI) so tests/test_usdview.py runs,
+  # and PySide6 without QtWebEngine / QtCharts (as in some DCC apps).
+  usdview:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: environment.yml
+          cache-environment: true
+      - name: Install
+        run: |
+          sudo apt-get install -y libegl1 xvfb
+          python -m pip install --no-deps -e .
+      - name: Test
+        run: |
+          pytest --cov --durations=10
+      - name: USDView snapshots
+        # Visual QC: renders the test bed with Storm (software OpenGL) and captures every Grill widget.
+        run: |
+          python tools/usdview_snapshot.py tests/mini_test_bed/main-world-test.1.usda --all \
+            --select /Catalogue/Model/Blocks/Block_With_Inherited_Windows --out qc_snapshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: usdview-snapshots
+          path: qc_snapshots/
+          if-no-files-found: ignore
       - name: Codecov Report
         uses: codecov/codecov-action@v4
         env:

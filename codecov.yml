@@ -1,5 +1,5 @@
 # One matrix job intentionally omits [create] (~73% alone). Wait for all
-# three Python CI uploads before posting project status.
+# four Python CI uploads (three pip matrix jobs + the conda-forge usdview job) before posting project status.
 codecov:
   notify:
-    after_n_builds: 3
+    after_n_builds: 4
