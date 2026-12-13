@@ -21,6 +21,10 @@ PyPI's `usd-core` has no USDView, so there are two environments (cloud sessions 
 - `/opt/grill-usd`: full OpenUSD from conda-forge (`environment.yml`), with usdview, sdffilter and usdrecord.
   Its PySide6 lacks QtWebEngine and QtCharts.
 
+Cloud sessions also have test assets in `/opt/grill-assets`: `Kitchen_set/Kitchen_set.usd` and
+`ALab/ALab/entry.usda` (no `.exr` textures). ALab's bounds include a sky dome, so view it through
+`/root/camera01/GEO/renderCam_hrc/renderCam_buffer/renderCam_srt/renderCam`.
+
 ```bash
 .venv/bin/python -m pytest                    # usdview tests skip here
 /opt/grill-usd/bin/python -m pytest           # includes tests/test_usdview.py
