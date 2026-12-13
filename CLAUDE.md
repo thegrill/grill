@@ -1,17 +1,14 @@
 # CLAUDE.md
 
-Project overview, install and user docs: `README.md` and `docs/source/`. This file covers only what
-isn't written down elsewhere.
+Project overview, install and user docs: `README.md` and `docs/source/`.
 
 ## Rules
 
 - `grill` is a namespace package shared with `grill-names` (`grill.names`, `grill.tokens`): never add `grill/__init__.py`.
-- Layering is `grill.usd` → `grill.cook` → `grill.views`; lower layers never import higher ones.
+- Module namespace hierarchy is `grill.usd` → `grill.cook` → `grill.views`; lower modules never import higher ones.
 - `grill.cook` and the creation widgets need the optional `[create]` extra; everything else must work without it.
-- Support Python 3.10+, usd-core 23.2+ and PySide2/PySide6 (see the CI matrix). Import Qt only via
-  `grill/views/_qt.py`; `QtCharts` and `QtWebEngine` may be missing, so degrade gracefully.
-- Tests are `unittest.TestCase` classes run by pytest. Never write into `tests/mini_test_bed/`, and restore any
-  module-level state a test changes.
+- Support Python 3.10+, usd-core 23.2+ and PySide2/PySide6 (see the CI matrix).
+- Import Qt only via `grill/views/_qt.py`; missing `QtCharts` and `QtWebEngine` must be handled gracefully.
 
 ## Environments and commands
 
