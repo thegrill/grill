@@ -418,19 +418,12 @@ class _AssetStructureGraph(nx.MultiDiGraph):
             label += '</table>>'
             return label, ports
 
-        high_lod_label, high_ports = _to_table(all_items)
+        def lod_filter(lod):  # items are shown from their lod up to their max_lod
+            return lambda item_entry: item_entry[1].lod.value <= lod.value <= item_entry[1].max_lod.value
 
-        def mid_filter(item_entry):
-            port_id, item = item_entry
-            return item.lod in _graph._LOD.LOW | _graph._LOD.MID
-
-        mid_lod_label, mid_ports = _to_table(all_items, mid_filter)
-
-        def low_filter(item_entry):
-            port_id, item = item_entry
-            return item.lod == _graph._LOD.LOW
-
-        low_lod_label, low_ports = _to_table(all_items, low_filter)
+        high_lod_label, high_ports = _to_table(all_items, lod_filter(_graph._LOD.HIGH))
+        mid_lod_label, mid_ports = _to_table(all_items, lod_filter(_graph._LOD.MID))
+        low_lod_label, low_ports = _to_table(all_items, lod_filter(_graph._LOD.LOW))
 
         self.nodes[node_id]._data.update(
             ports={

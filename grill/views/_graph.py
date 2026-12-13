@@ -1134,11 +1134,12 @@ _BG_CELL_COLOR = "#FFFFFF"
 
 @dataclass(frozen=True, slots=True)
 class _TableItem:
-    lod: _LOD
+    lod: _LOD  # lowest level of detail showing this item
     depth: int
     key: str
     value: str
     display_attributes: dict
+    max_lod: _LOD = _LOD.HIGH  # highest level of detail showing this item
 
 
 @cache

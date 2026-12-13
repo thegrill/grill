@@ -884,6 +884,23 @@ class TestViews(unittest.TestCase):
         #     # mock.patch(f"grill.views._graph.drawing.nx_pydot.graphviz_layout", new=_test_positions),
         # ):
 
+    def test_asset_structure_item_lod_range(self):
+        """Items are shown from their lod up to their max_lod."""
+        graph = _diagrams._AssetStructureGraph()
+        node = graph._add_node_from_layer(Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario)))
+        items = graph.nodes[node]._data['items']
+        LOD = _graph._LOD
+        new_items = {100: _graph._TableItem(LOD.MID, 1, "mid only", "", {}, max_lod=LOD.MID),
+                     101: _graph._TableItem(LOD.LOW, 1, "up to mid", "", {}, max_lod=LOD.MID),
+                     102: _graph._TableItem(LOD.HIGH, 1, "high", "", {})}
+        items.maps.append(new_items)
+        graph._prepare_for_display(node)
+        ports = graph.nodes[node]._data['ports']
+        self.assertEqual({lod: sorted(set(ports[lod]) & set(new_items)) for lod in ports}, {
+            LOD.LOW: [101], LOD.MID: [100, 101], LOD.HIGH: [102],
+        })
+        self.assertEqual(len(ports[LOD.HIGH]), len(items) - 2)  # every other item is shown at high
+
     def test_asset_structure_openusd_parking_lot(self):
         """Layers are grouped by the model hierarchy: assets bring in their own node, everything else is merged."""
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot))
