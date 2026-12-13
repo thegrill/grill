@@ -1,0 +1,10 @@
+#usda 1.0
+
+over "Van" (
+    kind = "component"
+)
+{
+    def Mesh "Body"
+    {
+    }
+}

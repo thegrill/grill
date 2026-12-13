@@ -13,7 +13,7 @@ from functools import partial, cache
 
 import networkx as nx
 
-from pxr import Pcp, Sdf, Ar, Tf
+from pxr import Pcp, Sdf, Ar, Tf, Kind
 
 from ._qt import QtWidgets, QtCore
 from . import _graph, description, _core
@@ -518,6 +518,67 @@ class _AssetStructureGraphNAS(_AssetStructureGraph):
         return _graph._LOD.HIGH
 
 
+class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
+    """Group layers by model hierarchy, like the asset diagrams of the OpenUSD documentation.
+
+    Every node is an asset: a reference or payload starts a new node when its target prim (the arc's prim path, else
+    the target layer's ``defaultPrim``) is a model in the target layer stack: its strongest authored ``kind`` is a model
+    kind (component, group, assembly or a registered kind deriving from them) or it has an asset identity (``assetInfo``
+    with ``identifier`` or ``name``). Any other layer (sublayers, ``subcomponent`` or unregistered kinds, layers with no
+    kind) is merged into the node of the layer that brought it in. Layers that are already the root of a node are reused.
+    """
+    BG_CELL_ATTRS = {"bgcolor": "#EEEEEE", "fontcolor": "black"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.graph['graph'] = {'rankdir': 'RL'}
+        self.graph['node'].update(color="black", fillcolor="white")
+
+    def _find_nodeid_for_dependency(self, anchor_layer, source_node_key, source_port_key, layer, dependency_info):
+        asset_path, prim_path, edge_attrs, dependency_type, dependency_lod = dependency_info
+        if dependency_type == "subLayers":  # same layer stack, so same asset
+            return source_node_key
+        if layer in self._node_by_root_layer:
+            return self._node_by_root_layer[layer]
+        return None if self._is_model(layer, prim_path) else source_node_key
+
+    def _is_model(self, layer, prim_path):
+        if not prim_path:
+            if not layer.defaultPrim:
+                return False
+            prim_path = Sdf.Path(layer.defaultPrim).MakeAbsolutePath(Sdf.Path.absoluteRootPath)
+        kind = ""
+        visited = set()
+        to_visit = [layer]
+        while to_visit:  # layer stack, strongest first
+            stack_layer = to_visit.pop(0)
+            if stack_layer in visited:
+                continue
+            visited.add(stack_layer)
+            if spec := stack_layer.GetPrimAtPath(prim_path):
+                if {"identifier", "name"}.intersection(spec.assetInfo):  # Usd.ModelAPI asset identity
+                    return True
+                kind = kind or spec.kind
+            sublayers = (_find_layer(path, stack_layer, self._resolver_context) for path in stack_layer.subLayerPaths)
+            to_visit[:0] = filter(None, sublayers)
+        return bool(kind) and Kind.Registry.IsA(kind, Kind.Tokens.model)
+
+    def _attributes(self, obj):
+        if isinstance(obj, Sdf.Layer):
+            return {'bgcolor': "white", 'fontcolor': "black", '__text_handlers__': [lambda text: f"<b>{text}</b>"]}
+        elif isinstance(obj, Sdf.PrimSpec):
+            attrs = {'bgcolor': "#EEEEEE", 'fontcolor': "black"}
+            if obj.instanceable:
+                attrs['__text_handlers__'] = [lambda text: f"<b><i>{text}</i></b>"]
+            return attrs
+        return {}
+
+    def _lod_for_item(self, obj, info, anchor):
+        if isinstance(obj, Sdf.Layer):  # merged layers are details of the asset
+            return _graph._LOD.LOW if obj == anchor else _graph._LOD.MID
+        return super()._lod_for_item(obj, info, anchor)
+
+
 def _launch_asset_structure_browser(root_layer, parent, resolver_context, recursive=False):
     widget = _AssetStructureBrowser(root_layer, resolver_context, recursive=recursive, parent=parent)
     widget.show()
@@ -610,6 +671,10 @@ class _AssetStructureBrowserNAS(_AssetStructureBrowser):
 
 class _AssetStructureBrowserNVidia(_AssetStructureBrowser):
     _graph_cls = _AssetStructureGraphNVidia
+
+
+class _AssetStructureBrowserOpenUSD(_AssetStructureBrowser):
+    _graph_cls = _AssetStructureGraphOpenUSD
 
 
 if __name__ == "__main__":

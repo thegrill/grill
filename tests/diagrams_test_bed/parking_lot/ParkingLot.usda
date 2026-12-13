@@ -1,0 +1,45 @@
+#usda 1.0
+(
+    defaultPrim = "ParkingLot"
+    subLayers = [
+        @./ParkingLot_lights.usda@
+    ]
+)
+
+def Xform "ParkingLot" (
+    kind = "assembly"
+)
+{
+    def "Car_1" (
+        instanceable = true
+        references = @./Car.usda@
+    )
+    {
+    }
+
+    def "Car_2" (
+        instanceable = true
+        references = @./Car.usda@</Car>
+    )
+    {
+    }
+
+    def "Car_3" (
+        references = </ParkingLot/Car_1>
+    )
+    {
+    }
+
+    def "Van_1" (
+        instanceable = true
+        references = @./Van.usda@
+    )
+    {
+    }
+
+    def "Ground" (
+        references = @./Ground.usda@
+    )
+    {
+    }
+}

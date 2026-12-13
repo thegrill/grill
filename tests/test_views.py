@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from pxr import Usd, UsdGeom, Sdf, UsdShade
+from pxr import Usd, UsdGeom, Sdf, UsdShade, Ar
 
 from grill import usd
 
@@ -101,6 +101,34 @@ class TestPrivate(unittest.TestCase):
 
 _test_bed = Path(__file__).parent / "mini_test_bed" / "main-world-test.1.usda"
 _diagrams_nv_scenario = Path(__file__).parent / "diagrams_test_bed" / "scenario.usda"
+_diagrams_parking_lot = Path(__file__).parent / "diagrams_test_bed" / "parking_lot" / "ParkingLot.usda"
+
+
+def _diagram_layers_by_node(graph):
+    """{root layer name: [layer names in node]}"""
+    return {
+        root.GetDisplayName(): sorted(layer.GetDisplayName() for layer in graph.nodes[node]._data['items']._maps_by_layer)
+        for root, node in graph._node_by_root_layer.items()
+    }
+
+
+def _diagram_edges(graph):
+    """Edges as (source node, source prim (or layer), source row, target node, target row, target row value)."""
+    def owner(items, port):  # closest previous layer row, or row less indented than the given one
+        depth = items[port].depth
+        is_owner = lambda item: item.value is _graph._TOTAL_SPAN or item.depth < depth
+        return items[max(p for p, item in items.items() if p < port and is_owner(item))].key
+
+    roots = {node: root.GetDisplayName() for root, node in graph._node_by_root_layer.items()}
+    result = []
+    for source, target, (source_port, target_port) in graph.edges:
+        source_items, target_items = graph.nodes[source]._data['items'], graph.nodes[target]._data['items']
+        target_item = target_items[target_port]
+        result.append((
+            roots[source], owner(source_items, source_port), source_items[source_port].key,
+            roots[target], target_item.key, target_item.value if isinstance(target_item.value, str) else "",
+        ))
+    return sorted(result)
 
 
 class TestViews(unittest.TestCase):
@@ -855,6 +883,91 @@ class TestViews(unittest.TestCase):
         #     # mock.patch(f"grill.views._graph._DotViewer.setDotPath", new=_use_test_svg),
         #     # mock.patch(f"grill.views._graph.drawing.nx_pydot.graphviz_layout", new=_test_positions),
         # ):
+
+    def test_asset_structure_openusd_parking_lot(self):
+        """Layers are grouped by the model hierarchy: assets bring in their own node, everything else is merged."""
+        layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot))
+        browser = _diagrams._AssetStructureBrowserOpenUSD(layer, Ar.GetResolver().CreateDefaultContextForAsset(str(_diagrams_parking_lot)))
+        graph = browser._graph
+        root = graph._node_by_root_layer[layer]
+        graph._expand_dependencies([root], recursive=False)
+        self.assertEqual(_diagram_layers_by_node(graph), {
+            # sublayers and layers whose target prim has no kind are merged into the node that brought them in
+            "ParkingLot.usda": ["Ground.usda", "ParkingLot.usda", "ParkingLot_lights.usda"],
+            "Car.usda": ["Car.usda"],  # component
+            "Van.usda": ["Van.usda"],  # component kind authored on a sublayer of the referenced layer
+        })
+        graph._expand_dependencies([root], recursive=True)
+        self.assertEqual(_diagram_layers_by_node(graph), {
+            "ParkingLot.usda": ["Ground.usda", "ParkingLot.usda", "ParkingLot_lights.usda"],
+            "Car.usda": ["Car.usda", "Car_geom.usda", "Wheel.usda"],  # payload with no kind, subcomponent reference
+            "Van.usda": ["Van.usda", "Van_model.usda"],
+        })
+        self.assertEqual(_diagram_edges(graph), [
+            ("Car.usda", "Car", "payload", "Car.usda", "defaultPrim", "Car"),
+            ("Car.usda", "Wheel", "references", "Car.usda", "defaultPrim", "Wheel"),
+            ("ParkingLot.usda", "Car_1", "references", "Car.usda", "defaultPrim", "Car"),
+            ("ParkingLot.usda", "Car_2", "references", "Car.usda", "Car", "Xform"),  # explicit prim path
+            ("ParkingLot.usda", "Ground", "references", "ParkingLot.usda", "defaultPrim", "Ground"),
+            ("ParkingLot.usda", "ParkingLot.usda", "subLayers", "ParkingLot.usda", "ParkingLot_lights.usda", ""),
+            ("ParkingLot.usda", "Van_1", "references", "Van.usda", "defaultPrim", "Van"),
+            ("Van.usda", "Van.usda", "subLayers", "Van.usda", "Van_model.usda", ""),
+        ])  # Car_3 internal reference has no layer dependency
+        # merged layers are shown from mid level of detail, root layers from low
+        car_items = graph.nodes[graph._node_by_root_layer[Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot.parent / "Car.usda"))]]._data['items']
+        self.assertEqual({item.key: item.lod for item in car_items.values() if item.key.endswith(".usda")}, {
+            "Car.usda": _graph._LOD.LOW, "Car_geom.usda": _graph._LOD.MID, "Wheel.usda": _graph._LOD.MID,
+        })
+        view = browser.findChild(_diagrams._AssetStructureGraphView)
+        view.view(graph.nodes)
+        self.assertEqual(len(view._nodes_map), 3)
+
+    def test_asset_structure_openusd_scenario(self):
+        layer = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario))
+        graph = _diagrams._AssetStructureGraphOpenUSD()
+        graph._expand_dependencies([graph._add_node_from_layer(layer)], recursive=True)
+        self.assertEqual(_diagram_layers_by_node(graph), {
+            "scenario.usda": ["loading_dock.usda", "scenario.usda"],  # LoadingDock has no kind
+            "factory.usda": ["factory.usda"],  # assembly
+            "barrel.usda": ["barrel.usda"],  # component
+        })
+        self.assertEqual(_diagram_edges(graph), [
+            ("factory.usda", "Barrel_0", "references", "barrel.usda", "defaultPrim", "Barrel"),
+            ("factory.usda", "Barrel_1", "references", "barrel.usda", "defaultPrim", "Barrel"),
+            ("scenario.usda", "Barrel_0", "references", "barrel.usda", "defaultPrim", "Barrel"),
+            ("scenario.usda", "Barrel_1", "references", "barrel.usda", "defaultPrim", "Barrel"),
+            ("scenario.usda", "Factory_0", "references", "factory.usda", "defaultPrim", "Factory"),
+            ("scenario.usda", "Factory_1", "references", "factory.usda", "defaultPrim", "Factory"),
+            ("scenario.usda", "LoadingDock_1", "references", "scenario.usda", "defaultPrim", "LoadingDock"),
+        ])
+
+    def test_asset_structure_openusd_is_model(self):
+        layer = Sdf.Layer.CreateAnonymous()
+        for name, kind, asset_info in (
+                ("component", "component", {}),
+                ("group", "group", {}),
+                ("subcomponent", "subcomponent", {}),
+                ("unregistered", "lights", {}),
+                ("named", "", {"name": "asset"}),
+                ("identified", "subcomponent", {"identifier": Sdf.AssetPath("asset.usda")}),
+                ("versioned", "", {"version": "1"}),
+                ("plain", "", {}),
+        ):
+            spec = Sdf.CreatePrimInLayer(layer, f"/{name}")
+            spec.specifier = Sdf.SpecifierDef
+            if kind:
+                spec.kind = kind
+            for key, value in asset_info.items():
+                spec.SetInfo("assetInfo", {**spec.assetInfo, key: value})
+        graph = _diagrams._AssetStructureGraphOpenUSD()
+        is_model = {spec.name: graph._is_model(layer, spec.path) for spec in layer.rootPrims}
+        self.assertEqual(is_model, {
+            "component": True, "group": True, "subcomponent": False, "unregistered": False,
+            "named": True, "identified": True, "versioned": False, "plain": False,
+        })
+        self.assertFalse(graph._is_model(layer, Sdf.Path.emptyPath))  # no prim path and no default prim
+        layer.defaultPrim = "group"
+        self.assertTrue(graph._is_model(layer, Sdf.Path.emptyPath))
 
     def test_asset_structure_nas_conversion(self):
         from grill.views._graph import _TableItem, _LOD, _TOTAL_SPAN
