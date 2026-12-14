@@ -1,7 +1,4 @@
-"""Re-create the asset structure diagram GIFs of the docs from the ALab ``chemistry_bottle01`` entity.
-
-The OpenUSD style groups layers by model kind, so the single component ``chemistry_bottle01`` would be one node:
-it uses the Car / ParkingLot test bed (from the OpenUSD instancing docs) instead.
+"""Re-create the asset structure diagram GIFs of the docs from the ALab ``lab_inspiration01`` entity.
 
 Drives the real dialog with Qt events (clicks, rubber band selection, keys, ctrl + wheel zoom, alt + drag),
 draws a cursor and a caption on each frame, then encodes them with ffmpeg (needs ``ffmpeg`` on PATH).
@@ -22,9 +19,7 @@ from grill.views._qt import QtWidgets, QtCore, QtGui
 from grill.views import _diagrams
 
 _IMAGES = Path(__file__).resolve().parent / "source" / "images"
-_ASSET = "entity/chemistry_bottle01/chemistry_bottle01.usda"
-_PARKING_LOT = Path(__file__).resolve().parents[1] / "tests" / "diagrams_test_bed" / "parking_lot" / "ParkingLot.usda"
-_ASSETS = {"OpenUSD": _PARKING_LOT}  # style: asset to record, when not the ALab one
+_ASSET = "entity/lab_inspiration01/lab_inspiration01.usda"
 _MID_CAPTIONS = {"OpenUSD": "Mid detail counts the arcs of each asset by type"}  # style: caption, when not the default
 _STYLES = {"NAS": "asset_structure_nas.gif", "NVidia": "asset_structure_nvidia.gif", "OpenUSD": "asset_structure_openusd.gif"}  # style: image name
 SIZE = QtCore.QSize(1280, 720)
@@ -238,7 +233,7 @@ def main():
     args = parser.parse_args()
     app = QtWidgets.QApplication([])
     for style in args.only or _STYLES:
-        _record(_ASSETS.get(style, args.alab / _ASSET), style, args.out / _STYLES[style])
+        _record(args.alab / _ASSET, style, args.out / _STYLES[style])
 
 
 if __name__ == "__main__":
