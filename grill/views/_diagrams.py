@@ -251,6 +251,7 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         return {}
 
     def _lod_for_item(self, obj, info, anchor):
+        """Lowest level of detail showing the row of a layer, prim or prim info (None to never show it)."""
         if isinstance(obj, Sdf.Layer):
             return _graph._LOD.LOW
         elif isinstance(obj, Sdf.PrimSpec):
@@ -315,14 +316,14 @@ class _AssetStructureGraph(nx.MultiDiGraph):
                     elif isinstance(info, Sdf.PathListOp):
                         if items := info.GetAddedOrExplicitItems():
                             color = _EDGE_COLORS.get(info_key, {"fontcolor": "gray"})
-                            port_index = _add_item(_graph._LOD.HIGH, property_depth, info_key, "\n".join(map(str, items)), collections.ChainMap(color, attrs))
+                            port_index = _add_item(self._lod_for_item(spec, info_key, anchor), property_depth, info_key, "\n".join(map(str, items)), collections.ChainMap(color, attrs))
                             for each_item in items:
                                 internal_dependencies.setdefault(port_index, []).append((each_item, color))
                     elif isinstance(info, (Sdf.TokenListOp, Sdf.StringListOp)):
                         if items := info.GetAddedOrExplicitItems():
                             info_attrs = collections.ChainMap(
                                 dict(fontcolor=_EDGE_COLORS.get(info_key, {}).get('color', FONT_COLOR_GRAY)), attrs)
-                            _add_item(_graph._LOD.HIGH, property_depth, info_key, ", ".join(items), info_attrs)
+                            _add_item(self._lod_for_item(spec, info_key, anchor), property_depth, info_key, ", ".join(items), info_attrs)
                     elif isinstance(info, dict):
                         info_attrs = collections.ChainMap(
                             dict(fontcolor=_EDGE_COLORS.get(info_key, {}).get('color', FONT_COLOR_GRAY)), attrs)
@@ -330,7 +331,7 @@ class _AssetStructureGraph(nx.MultiDiGraph):
                         display_dict = collections.ChainMap(display_overrides, info)
                         if "identifier" in info:
                             display_overrides['identifier'] = "..."
-                        _add_item(_graph._LOD.HIGH, property_depth, info_key, pformat(dict(display_dict)), info_attrs)
+                        _add_item(self._lod_for_item(spec, info_key, anchor), property_depth, info_key, pformat(dict(display_dict)), info_attrs)
                     elif info_key == "typeName":
                         typeName = info
                     elif info_key == "specifier":
@@ -339,7 +340,7 @@ class _AssetStructureGraph(nx.MultiDiGraph):
                         elif info == Sdf.SpecifierClass:
                             spec_attrs.setdefault('__text_handlers__', []).append(lambda text: f"<b>{text}</b>")
                     else:
-                        _add_item(_graph._LOD.HIGH, property_depth, info_key, (str(info)), attrs)
+                        _add_item(self._lod_for_item(spec, info_key, anchor), property_depth, info_key, (str(info)), attrs)
 
                 spec_item_lod = self._lod_for_item(spec, "", anchor)
                 new_items[this_spec_index] = _graph._TableItem(spec_item_lod, depth, spec.name, str(typeName), spec_attrs)
@@ -362,7 +363,7 @@ class _AssetStructureGraph(nx.MultiDiGraph):
                         for dependency_path in info:
                             _add_dependency(this_index, layer, dependency_path, path, _EDGE_COLORS[info_key], info_key, sublayers_item_lod)
                     if info_key == "defaultPrim":
-                        this_index = _add_item(_graph._LOD.HIGH, depth, info_key, info, BG_CELL_ATTRS)
+                        this_index = _add_item(self._lod_for_item(spec, info_key, anchor), depth, info_key, info, BG_CELL_ATTRS)
                         port_by_spec_path[layer.defaultPrim] = this_index
 
         layer.Traverse(layer.pseudoRoot.path, _traverse)
@@ -418,8 +419,8 @@ class _AssetStructureGraph(nx.MultiDiGraph):
             label += '</table>>'
             return label, ports
 
-        def lod_filter(lod):  # items are shown from their lod up to their max_lod
-            return lambda item_entry: item_entry[1].lod.value <= lod.value <= item_entry[1].max_lod.value
+        def lod_filter(lod):  # items are shown from their lod up to their max_lod, never when their lod is None
+            return lambda item_entry: (item := item_entry[1]).lod is not None and item.lod.value <= lod.value <= item.max_lod.value
 
         high_lod_label, high_ports = _to_table(all_items, lod_filter(_graph._LOD.HIGH))
         mid_lod_label, mid_ports = _to_table(all_items, lod_filter(_graph._LOD.MID))

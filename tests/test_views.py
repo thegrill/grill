@@ -901,6 +901,29 @@ class TestViews(unittest.TestCase):
         })
         self.assertEqual(len(ports[LOD.HIGH]), len(items) - 2)  # every other item is shown at high
 
+    def test_asset_structure_lod_for_every_item(self):
+        """Every row asks _lod_for_item for its level of detail, None never shows it."""
+        barrel = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario.parent / "barrel.usda"))
+
+        class Graph(_diagrams._AssetStructureGraph):
+            def _lod_for_item(self, obj, info, anchor):
+                if info in {"kind", "defaultPrim"} or getattr(obj, "name", "") == "Geometry":
+                    return None
+                return super()._lod_for_item(obj, info, anchor)
+
+        def rows(graph):
+            node = graph._add_node_from_layer(barrel)
+            graph._prepare_for_display(node)
+            items = graph.nodes[node]._data['items']
+            return {lod: [items[port].key for port in ports] for lod, ports in graph.nodes[node]._data['ports'].items()}, len(items)
+
+        default_rows, default_count = rows(_diagrams._AssetStructureGraph())
+        self.assertEqual(sorted(default_rows[_graph._LOD.HIGH]), ["Barrel", "Geometry", "barrel", "barrel.usda", "defaultPrim", "kind"])
+        custom_rows, custom_count = rows(Graph())
+        self.assertEqual(custom_count, default_count)  # the items are there, just never shown
+        for lod in _graph._LOD.LOW, _graph._LOD.MID, _graph._LOD.HIGH:
+            self.assertEqual(custom_rows[lod], [key for key in default_rows[lod] if key not in {"kind", "defaultPrim", "Geometry"}])
+
     def test_asset_structure_openusd_parking_lot(self):
         """Layers are grouped by the model hierarchy: assets bring in their own node, everything else is merged."""
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot))

@@ -1134,7 +1134,7 @@ _BG_CELL_COLOR = "#FFFFFF"
 
 @dataclass(frozen=True, slots=True)
 class _TableItem:
-    lod: _LOD  # lowest level of detail showing this item
+    lod: _LOD | None  # lowest level of detail showing this item, None to never show it
     depth: int
     key: str
     value: str
