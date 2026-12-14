@@ -5,6 +5,7 @@ dist/
 build/
 grill.egg-info/
 docs/build/
+docs/source/_static/wheels/*.whl
 docs/Makefile
 docs/make.bat
 .venv/
