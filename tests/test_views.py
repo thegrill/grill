@@ -960,57 +960,59 @@ class TestViews(unittest.TestCase):
             "Van.usda": ["Van.usda", "Van_model.usda"],
         })
         self.assertEqual(_diagram_edges(graph), [
-            ("Car.usda", "Car", "payload", "Car.usda", "defaultPrim", "Car"),
-            ("Car.usda", "Wheel", "references", "Car.usda", "defaultPrim", "Wheel"),
-            ("ParkingLot.usda", "Car_1", "references", "Car.usda", "defaultPrim", "Car"),
+            # edges to prims never shown land on their layer row
+            ("Car.usda", "Car", "payload", "Car.usda", "Car_geom.usda", ""),
+            ("Car.usda", "Wheel", "references", "Car.usda", "Wheel.usda", ""),
+            ("ParkingLot.usda", "Car_1", "references", "Car.usda", "Car", "Xform"),  # default prim
             ("ParkingLot.usda", "Car_2", "references", "Car.usda", "Car", "Xform"),  # explicit prim path
-            ("ParkingLot.usda", "Ground", "references", "ParkingLot.usda", "defaultPrim", "Ground"),
+            ("ParkingLot.usda", "Ground", "references", "ParkingLot.usda", "Ground.usda", ""),
             ("ParkingLot.usda", "ParkingLot.usda", "subLayers", "ParkingLot.usda", "ParkingLot_lights.usda", ""),
-            ("ParkingLot.usda", "Van_1", "references", "Van.usda", "defaultPrim", "Van"),
+            ("ParkingLot.usda", "Van_1", "references", "Van.usda", "Van", "Xform"),
             ("Van.usda", "Van.usda", "subLayers", "Van.usda", "Van_model.usda", ""),
         ])  # Car_3 internal reference has no layer dependency
-        # merged layers are shown from mid level of detail, root layers from low
-        car_items = graph.nodes[graph._node_by_root_layer[Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot.parent / "Car.usda"))]]._data['items']
-        self.assertEqual({item.key: item.lod for item in car_items.values() if item.key.endswith(".usda")}, {
-            "Car.usda": _graph._LOD.LOW, "Car_geom.usda": _graph._LOD.MID, "Wheel.usda": _graph._LOD.MID,
-        })
         view = browser.findChild(_diagrams._AssetStructureGraphView)
         view.view(graph.nodes)
         self.assertEqual(len(view._nodes_map), 3)
 
-    def test_asset_structure_openusd_mid_lod_model_hierarchy(self):
-        """At mid detail only the model hierarchy is shown, everything else collapses into "<...>" rows."""
+    def test_asset_structure_openusd_levels_of_detail(self):
+        """Low: the asset. Mid: plus its arcs to other files by type. High: the model hierarchy of its layers."""
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot))
         graph = _diagrams._AssetStructureGraphOpenUSD()
         graph._expand_dependencies([graph._add_node_from_layer(layer)], recursive=True)
-
         nodes = {root.GetDisplayName(): node for root, node in graph._node_by_root_layer.items()}
 
         def rows(root_name, lod):
             items, ports = graph.nodes[nodes[root_name]]._data['items'], graph.nodes[nodes[root_name]]._data['ports'][lod]
-            return [items[port].key for port in sorted(ports, key=ports.get)]
+            return [(items[port].key, items[port].value) if lod == _graph._LOD.MID else items[port].key
+                    for port in sorted(ports, key=ports.get)]
+
+        for root_name in nodes:
+            self.assertEqual(rows(root_name, _graph._LOD.LOW), [root_name])
 
         mid = _graph._LOD.MID
-        self.assertEqual(rows("ParkingLot.usda", mid), [
+        title = _graph._TOTAL_SPAN  # value of layer rows
+        # arcs of every layer in the asset, internal references (Car_3) have no file
+        self.assertEqual(rows("ParkingLot.usda", mid), [("ParkingLot.usda", title), ("subLayers", "1"), ("references", "4")])
+        self.assertEqual(rows("Car.usda", mid), [("Car.usda", title), ("references", "1"), ("payload", "1")])  # Wheel, Car_geom
+        self.assertEqual(rows("Van.usda", mid), [("Van.usda", title), ("subLayers", "1")])
+
+        high = _graph._LOD.HIGH
+        self.assertEqual(rows("ParkingLot.usda", high), [
             "ParkingLot.usda", "subLayers", "ParkingLot",  # assembly
             "<...>",  # Ground (no kind) and Car_3 (internal reference to a prim without kind)
             "Van_1", "references", "Car_2", "references", "Car_1", "references",  # no kind, but they reference models
             "Ground.usda", "<...>",
             "ParkingLot_lights.usda", "<...>",
         ])
-        self.assertEqual(rows("Car.usda", mid), [
+        self.assertEqual(rows("Car.usda", high), [
             "Car.usda", "Car", "payload",  # component
             "Car_geom.usda", "<...>",
             "Wheel.usda", "<...>",  # subcomponent
         ])
-        self.assertEqual(rows("Van.usda", mid), [
+        self.assertEqual(rows("Van.usda", high), [
             "Van.usda", "subLayers", "Van",  # component kind authored on its sublayer
             "Van_model.usda", "Van", "<...>",
         ])
-        for root_name, node in nodes.items():  # high detail shows every item but the "<...>" ones
-            high = rows(root_name, _graph._LOD.HIGH)
-            self.assertNotIn("<...>", high)
-            self.assertEqual(len(high) + rows(root_name, mid).count("<...>"), len(graph.nodes[node]._data['items']))
 
     def test_asset_structure_openusd_scenario(self):
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario))
@@ -1022,13 +1024,13 @@ class TestViews(unittest.TestCase):
             "barrel.usda": ["barrel.usda"],  # component
         })
         self.assertEqual(_diagram_edges(graph), [
-            ("factory.usda", "Barrel_0", "references", "barrel.usda", "defaultPrim", "Barrel"),
-            ("factory.usda", "Barrel_1", "references", "barrel.usda", "defaultPrim", "Barrel"),
-            ("scenario.usda", "Barrel_0", "references", "barrel.usda", "defaultPrim", "Barrel"),
-            ("scenario.usda", "Barrel_1", "references", "barrel.usda", "defaultPrim", "Barrel"),
-            ("scenario.usda", "Factory_0", "references", "factory.usda", "defaultPrim", "Factory"),
-            ("scenario.usda", "Factory_1", "references", "factory.usda", "defaultPrim", "Factory"),
-            ("scenario.usda", "LoadingDock_1", "references", "scenario.usda", "defaultPrim", "LoadingDock"),
+            ("factory.usda", "Barrel_0", "references", "barrel.usda", "Barrel", "Xform"),
+            ("factory.usda", "Barrel_1", "references", "barrel.usda", "Barrel", "Xform"),
+            ("scenario.usda", "Barrel_0", "references", "barrel.usda", "Barrel", "Xform"),
+            ("scenario.usda", "Barrel_1", "references", "barrel.usda", "Barrel", "Xform"),
+            ("scenario.usda", "Factory_0", "references", "factory.usda", "Factory", "Scope"),
+            ("scenario.usda", "Factory_1", "references", "factory.usda", "Factory", "Scope"),
+            ("scenario.usda", "LoadingDock_1", "references", "scenario.usda", "LoadingDock", "Scope"),
         ])
 
     def test_asset_structure_openusd_is_model(self):

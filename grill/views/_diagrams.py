@@ -525,9 +525,13 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
     with ``identifier`` or ``name``). Any other layer (sublayers, ``subcomponent`` or unregistered kinds, layers with no
     kind) is merged into the node of the layer that brought it in. Layers that are already the root of a node are reused.
 
-    At mid level of detail, only prims of the model hierarchy are shown: prims with a model kind (or asset identity),
-    prims without kind whose reference or payload targets a model prim, and their ancestors. Every other run of prims
-    collapses into a ``<...>`` row.
+    Levels of detail:
+      - low: the asset.
+      - mid: the asset and one row per arc type to other files (sublayers, references, payloads) of all its layers,
+        with their total count.
+      - high: the model hierarchy of every layer in the asset: prims with a model kind (or asset identity), prims
+        without kind whose reference or payload targets a model prim, and their ancestors. Every other run of prims
+        collapses into a ``<...>`` row. Other prim metadata is not shown.
     """
     BG_CELL_ATTRS = _PRIM_ATTRS = {"bgcolor": "#EEEEEE", "fontcolor": "black"}
 
@@ -538,6 +542,7 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
         self._models = {}  # {(layer, prim path): bool | None}
         self._layer_stacks = {}  # {layer: [layer, *sublayers]}
         self._model_hierarchy = {}  # {(layer, prim path): bool}
+        self._arc_rows = {}  # {node_id: ({dependency type: port}, {port: item})}
 
     def _find_nodeid_for_dependency(self, anchor_layer, source_node_key, source_port_key, layer, dependency_info):
         asset_path, prim_path, edge_attrs, dependency_type, dependency_lod = dependency_info
@@ -611,43 +616,86 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
         return False
 
     def _lod_for_item(self, obj, info, anchor):
-        if isinstance(obj, Sdf.Layer):  # merged layers are details of the asset
-            return _graph._LOD.LOW if obj == anchor else _graph._LOD.MID
-        if isinstance(obj, Sdf.PrimSpec) and info in {"", "references", "payload"}:
-            return _graph._LOD.MID if self._in_model_hierarchy(obj) else _graph._LOD.HIGH
-        return super()._lod_for_item(obj, info, anchor)
+        LOD = _graph._LOD
+        if isinstance(obj, Sdf.Layer):  # the asset, and the layers merged into it
+            return LOD.LOW if obj == anchor else LOD.HIGH
+        if obj.path == Sdf.Path.absoluteRootPath:
+            return LOD.HIGH if info == "subLayers" else None
+        if info in {"", "references", "payload"} and self._in_model_hierarchy(obj):
+            return LOD.HIGH
+        return None
+
+    def _arc_ports(self, node_id):
+        """{dependency type: port} of the mid detail rows counting the arcs to other files of a node's layers."""
+        if node_id not in self._arc_rows:
+            items = self.nodes[node_id]._data['items']
+            ports = {dependency_type: port for port, dependency_type in enumerate(_ARC_KEYS, start=max(items) + 1)}
+            rows = {port: _graph._TableItem(None, 1, "", "", {}) for port in ports.values()}  # counted when displayed
+            items.maps.insert(0, rows)  # the last rows of the node
+            self._arc_rows[node_id] = ports, rows
+        return self._arc_rows[node_id][0]
+
+    def _mid_source_port(self, node_id, anchor_layer, dependency_type):
+        return self._arc_ports(node_id)[dependency_type]
+
+    def _prepare_for_display(self, node_id):
+        ports = self._arc_ports(node_id)
+        rows = self._arc_rows[node_id][1]
+        counts = collections.Counter(
+            dependency[3]  # dependency type
+            for dependencies in self.nodes[node_id]._data['dependencies'].values()
+            for layers_dependencies in dependencies.values()
+            for layer_dependencies in layers_dependencies.values()
+            for dependency in layer_dependencies
+        )
+        for dependency_type, port in ports.items():
+            total = counts[dependency_type]
+            attrs = collections.ChainMap(_EDGE_COLORS[dependency_type], {'bgcolor': _BG_CELL_COLOR})
+            lod = _graph._LOD.MID if total else None
+            rows[port] = _graph._TableItem(lod, 1, _ARC_KEYS[dependency_type], str(total), attrs, max_lod=_graph._LOD.MID)
+        super()._prepare_for_display(node_id)
 
     def _update_node_from_layer(self, node_id, layer, anchor):
         items = self.nodes[node_id]._data['items']
         if layer in items._maps_by_layer:
             return
         super()._update_node_from_layer(node_id, layer, anchor)
-        # At mid detail, prims outside the model hierarchy collapse into a "<...>" row, placed where the first one of
-        # them was under their closest visible ancestor (or layer).
-        LOD = _graph._LOD
         layer_items = items._maps_by_layer[layer]
         ports = self.nodes[node_id]._data['visited_layer_spec_path_ports'][layer]
+        layer_port = ports[Sdf.Path.absoluteRootPath]
         prim_ports = {path: port for path, port in ports.items() if isinstance(path, Sdf.Path) and path.IsPrimPath()}
-        collapsed_into = {}  # {hidden prim port: port of its closest visible ancestor or layer}
+        is_shown = lambda port: layer_items[port].lod is not None
+
+        # Prims outside the model hierarchy collapse into a "<...>" row, placed where the first one of them was under
+        # their closest shown ancestor (or layer).
+        collapsed_into = {}  # {hidden prim port: port of its closest shown ancestor or layer}
         for path, port in prim_ports.items():
             ancestor = path.GetParentPath()
             while ancestor != Sdf.Path.absoluteRootPath and ancestor not in prim_ports:  # skip variant selections
                 ancestor = ancestor.GetParentPath()
-            ancestor_port = prim_ports.get(ancestor, ports[Sdf.Path.absoluteRootPath])
-            if layer_items[port].lod == LOD.HIGH and layer_items[ancestor_port].lod != LOD.HIGH:
+            ancestor_port = prim_ports.get(ancestor, layer_port)
+            if not is_shown(port) and is_shown(ancestor_port):
                 collapsed_into[port] = ancestor_port
+        if collapsed_into:
+            new_port = count(max(items) + 1)
+            result, collapsed = {}, set()
+            for port, item in layer_items.items():
+                if (ancestor_port := collapsed_into.get(port)) is not None and ancestor_port not in collapsed:
+                    collapsed.add(ancestor_port)
+                    result[next(new_port)] = _graph._TableItem(_graph._LOD.HIGH, item.depth, "<...>", "", self._PRIM_ATTRS)
+                result[port] = item
+            layer_items.clear()  # update in place: the node's items chain this same mapping
+            layer_items.update(result)
 
-        if not collapsed_into:
-            return
-        new_port = count(max(items) + 1)
-        result, collapsed = {}, set()
-        for port, item in layer_items.items():
-            if (ancestor_port := collapsed_into.get(port)) is not None and ancestor_port not in collapsed:
-                collapsed.add(ancestor_port)
-                result[next(new_port)] = _graph._TableItem(LOD.MID, item.depth, "<...>", "", self._PRIM_ATTRS, max_lod=LOD.MID)
-            result[port] = item
-        layer_items.clear()  # update in place: the node's items chain this same mapping
-        layer_items.update(result)
+        # Edges to the default prim land on its row, edges to rows that are never shown land on the layer row.
+        if layer.defaultPrim in ports:
+            ports[layer.defaultPrim] = prim_ports.get(Sdf.Path(layer.defaultPrim).MakeAbsolutePath(Sdf.Path.absoluteRootPath), layer_port)
+        for key, port in ports.items():
+            if not is_shown(port):
+                ports[key] = layer_port
+
+
+_ARC_KEYS = {"subLayers": "subLayers", Sdf.ReferenceListOp: "references", Sdf.PayloadListOp: "payload"}  # display order
 
 
 def _has_asset_identity(spec):
