@@ -411,7 +411,9 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         look_ids = {}  # {look: id}
         for path in sorted(prim_paths, key=lambda path: -path.pathElementCount):  # children first
             spec = layer.GetPrimAtPath(path)
-            arcs = (  # by their targets: before USD 24, equal references and payloads hash differently
+            # TODO: once usd-core 23.5 is the minimum, compare the arcs themselves (as inherits and specializes are):
+            #  before it, equal Sdf.Reference and Sdf.Payload objects hash differently.
+            arcs = (
                 *(tuple((arc.assetPath, arc.primPath) for arc in list_op.GetAddedOrExplicitItems()) for list_op in (spec.referenceList, spec.payloadList)),
                 *(tuple(list_op.GetAddedOrExplicitItems()) for list_op in (spec.inheritPathList, spec.specializesList)),
             )
