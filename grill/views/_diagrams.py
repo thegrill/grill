@@ -411,9 +411,10 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         look_ids = {}  # {look: id}
         for path in sorted(prim_paths, key=lambda path: -path.pathElementCount):  # children first
             spec = layer.GetPrimAtPath(path)
-            arcs = tuple(tuple(list_op.GetAddedOrExplicitItems()) for list_op in (
-                spec.referenceList, spec.payloadList, spec.inheritPathList, spec.specializesList,
-            ))
+            arcs = (  # by their targets: before USD 24, equal references and payloads hash differently
+                *(tuple((arc.assetPath, arc.primPath) for arc in list_op.GetAddedOrExplicitItems()) for list_op in (spec.referenceList, spec.payloadList)),
+                *(tuple(list_op.GetAddedOrExplicitItems()) for list_op in (spec.inheritPathList, spec.specializesList)),
+            )
             children = frozenset(looks[child.path] for child in _child_prims(spec))
             look = (spec.typeName, spec.kind, arcs, self._lod_for_item(spec, "", anchor), children)
             looks[path] = look_ids.setdefault(look, len(look_ids))
