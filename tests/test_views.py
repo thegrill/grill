@@ -935,6 +935,68 @@ class TestViews(unittest.TestCase):
         self.assertEqual(rows[_graph._LOD.MID], ["Car_geom.usda", "Car", "Wheel", "references"])
         self.assertEqual(sorted(rows[_graph._LOD.HIGH]), ["Body", "Car", "Car_geom.usda", "Wheel", "defaultPrim", "references"])
 
+    def test_asset_structure_merge_repeated_prims(self):
+        """Sibling prims that look the same (type, kind, arcs and children, not names) merge into one row: Name ×N."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for name in "Asset", "Other":
+                (Path(tmpdir) / f"{name}.usda").write_text(f'#usda 1.0\n(defaultPrim = "{name}")\ndef Xform "{name}" {{}}\n')
+            layer = Sdf.Layer.CreateNew(str(Path(tmpdir) / "Set.usda"))
+            layer.ImportFromString("""#usda 1.0
+(defaultPrim = "Set")
+def Xform "Set" {
+    def "A_1" (references = @./Asset.usda@) {}
+    def "A_2" (references = @./Asset.usda@) {}
+    def "A_3" (references = @./Asset.usda@) {}
+    def "B_1" (references = @./Other.usda@) {}
+    def Xform "Wheel_1" {
+        def Mesh "Hub" {}
+        def Mesh "Tyre" {}
+        def Mesh "Bolt" {}
+    }
+    def Xform "Wheel_2" {
+        def Mesh "Hub" {}
+        def Mesh "Tyre" {}
+    }
+    def Xform "Frame" {
+        def Mesh "Bar" {}
+        def "Seat" (references = @./Other.usda@) {}
+    }
+}
+""")
+
+            def rows(graph_cls, lod):
+                graph = graph_cls()
+                node = graph._add_node_from_layer(layer)
+                graph._prepare_for_display(node)
+                items = graph.nodes[node]._data['items']
+                return graph, node, sorted(items[port].key for port in graph.nodes[node]._data['ports'][lod])
+
+            graph, node, high_rows = rows(_diagrams._AssetStructureGraph, _graph._LOD.HIGH)
+            self.assertEqual(high_rows, sorted([
+                "Set.usda", "defaultPrim", "Set",
+                "A_1 ×3", "references",  # same arc target
+                "B_1", "references",  # different arc target
+                "Wheel_1 ×2", "Hub ×3",  # children counted per shown parent
+                "Frame", "Bar", "Seat", "references",  # different children
+            ]))
+            ports = graph.nodes[node]._data['visited_layer_spec_path_ports'][layer]
+            self.assertEqual(ports[Sdf.Path("/Set/A_3")], ports[Sdf.Path("/Set/A_1")])
+            self.assertEqual(ports[Sdf.Path("/Set/Wheel_2/Tyre")], ports[Sdf.Path("/Set/Wheel_1/Hub")])
+            dependencies = graph.nodes[node]._data['dependencies'][_diagrams._DependencyStatus.UNRESOLVED]
+            self.assertEqual(sum(len(each) for by_layer in dependencies.values() for each in by_layer.values()), 5)  # all arcs kept
+
+            graph._expand_dependencies([node])
+            self.assertEqual(_diagram_edges(graph), [  # one edge per shown row and target
+                ("Set.usda", "A_1 ×3", "references", "Asset.usda", "defaultPrim", "Asset"),
+                ("Set.usda", "B_1", "references", "Other.usda", "defaultPrim", "Other"),
+                ("Set.usda", "Seat", "references", "Other.usda", "defaultPrim", "Other"),
+            ])
+
+            _, _, mid_rows = rows(_diagrams._AssetStructureGraphNVidia, _graph._LOD.MID)
+            self.assertEqual(mid_rows, sorted([
+                "Set.usda", "Set", "A_1 ×3", "references", "B_1", "references", "Frame", "Seat", "references",
+            ]))
+
     def test_asset_structure_mid_source_port(self):
         """Edges start from the row of their layer at mid detail, unless _mid_source_port says otherwise."""
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario))
@@ -1035,10 +1097,8 @@ class TestViews(unittest.TestCase):
             "barrel.usda": ["barrel.usda"],  # component
         })
         self.assertEqual(_diagram_edges(graph), [
-            ("factory.usda", "Barrel_0", "references", "barrel.usda", "Barrel", "Xform"),
-            ("factory.usda", "Barrel_1", "references", "barrel.usda", "Barrel", "Xform"),
-            ("scenario.usda", "Barrel_0", "references", "barrel.usda", "Barrel", "Xform"),
-            ("scenario.usda", "Barrel_1", "references", "barrel.usda", "Barrel", "Xform"),
+            ("factory.usda", "Barrel_0 ×2", "references", "barrel.usda", "Barrel", "Xform"),  # same look, merged
+            ("scenario.usda", "Barrel_0 ×2", "references", "barrel.usda", "Barrel", "Xform"),
             ("scenario.usda", "Factory_0", "references", "factory.usda", "Factory", "Scope"),
             ("scenario.usda", "Factory_1", "references", "factory.usda", "Factory", "Scope"),
             ("scenario.usda", "LoadingDock_1", "references", "scenario.usda", "LoadingDock", "Scope"),

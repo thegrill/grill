@@ -22,7 +22,7 @@ Facilities can provide their own diagram style (grouping of layers, colors and l
     .. image:: images/asset_structure_openusd.gif
 
 - ``Expand Next Dependencies`` (or ``X``) adds the layers the selected ones depend on. ``Expand All Dependencies`` does it recursively.
-- ``1`` / ``2`` / ``3`` (or the buttons on the top left) switch the selected layers between low (layers only), mid (plus prims with composition arcs) and high (all contents) detail.
+- ``1`` / ``2`` / ``3`` (or the buttons on the top left) switch the selected layers between low (layers only), mid (plus prims with composition arcs) and high (all contents) detail. On every level, sibling prims that look the same (same type, kind, composition arcs and children, whatever their names) share one row that counts them, e.g. ``Barrel_0 ×2``.
 - ``F`` frames the selection, ``Ctrl`` + mouse wheel zooms and ``Alt`` + drag moves layers.
 
 .. _Animal Logic's USD ALab: https://animallogic.com/usd-alab

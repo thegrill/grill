@@ -7,7 +7,9 @@ import enum
 import logging
 import pathlib
 import collections
+import dataclasses
 from pprint import pformat
+import itertools
 from itertools import count, chain
 from functools import partial, cache
 
@@ -282,6 +284,7 @@ class _AssetStructureGraph(nx.MultiDiGraph):
             return idx
 
         internal_dependencies = dict()
+        info_ports_by_path = dict()  # {prim path: ports of its info rows}
 
         def _add_dependency(source_port_index, source_dependant_layer, target_asset_path, target_prim_path, color, dependency_type, dependency_lod):
             dependencies[_DependencyStatus.UNRESOLVED].setdefault(source_port_index, {}).setdefault(source_dependant_layer, []).append(
@@ -346,6 +349,8 @@ class _AssetStructureGraph(nx.MultiDiGraph):
                     else:
                         _add_item(self._lod_for_item(spec, info_key, anchor), property_depth, info_key, (str(info)), attrs)
 
+                last_port = next(reversed(new_items), this_spec_index)  # ports grow, so the last one added is the highest
+                info_ports_by_path[path] = range(this_spec_index + 1, max(last_port, this_spec_index) + 1)
                 spec_item_lod = self._lod_for_item(spec, "", anchor)
                 new_items[this_spec_index] = _graph._TableItem(spec_item_lod, depth, spec.name, str(typeName), spec_attrs)
 
@@ -375,6 +380,7 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         layer_item_lod = self._lod_for_item(layer, "", anchor)
         new_items[layer_spec_index] = _graph._TableItem(layer_item_lod, 0, layer.GetDisplayName(), _TOTAL_SPAN, layer_attrs)
         port_by_spec_path[layer.pseudoRoot.path] = layer_spec_index
+        self._merge_repeated_prims(layer, anchor, new_items, port_by_spec_path, info_ports_by_path, dependencies[_DependencyStatus.UNRESOLVED])
 
         # for source_port, dependencies in internal_dependencies.items():
         #     for spec_path, color in dependencies:
@@ -391,6 +397,66 @@ class _AssetStructureGraph(nx.MultiDiGraph):
             anchor_items = current_items._maps_by_layer[anchor]
             anchor_items_index = current_items.maps.index(anchor_items)
             current_items.maps.insert(anchor_items_index, layer_items)
+
+    def _merge_repeated_prims(self, layer, anchor, items, port_by_spec_path, info_ports_by_path, unresolved):
+        """Merge sibling prims that look the same into the row of the first one authored, which counts them: ``Name ×N``.
+
+        Prims look the same when they have the same type, kind, composition arcs (with their targets), level of detail
+        and children that look the same (by their set of looks, names are ignored). Prims with different arcs are never
+        merged, so every connection is kept. Rows of merged prims are removed: their ports and dependencies move to the
+        matching rows of the prim they were merged into, so their edges start from (and land on) those rows.
+        """
+        prim_paths = [path for path in port_by_spec_path if isinstance(path, Sdf.Path) and path.IsPrimPath()]
+        looks = {}  # {prim path: id of how it looks}
+        look_ids = {}  # {look: id}
+        for path in sorted(prim_paths, key=lambda path: -path.pathElementCount):  # children first
+            spec = layer.GetPrimAtPath(path)
+            arcs = tuple(tuple(list_op.GetAddedOrExplicitItems()) for list_op in (
+                spec.referenceList, spec.payloadList, spec.inheritPathList, spec.specializesList,
+            ))
+            children = frozenset(looks[child.path] for child in _child_prims(spec))
+            look = (spec.typeName, spec.kind, arcs, self._lod_for_item(spec, "", anchor), children)
+            looks[path] = look_ids.setdefault(look, len(look_ids))
+
+        def owner_prim(path):  # closest prim path at or above a path (skipping variant selections), or the root
+            while path != Sdf.Path.absoluteRootPath and path not in looks:
+                path = path.GetParentPath()
+            return path
+
+        merged_into = {}  # {prim path: path of the prim whose row shows it}
+        counts = collections.Counter()  # {shown prim path: siblings it shows}
+        for depth, paths in itertools.groupby(sorted(prim_paths, key=lambda path: path.pathElementCount), key=lambda path: path.pathElementCount):
+            groups = {}
+            for path in paths:  # children of merged prims join the groups of the children of the prim shown instead
+                parent = path.GetParentPath()
+                parent_prim = owner_prim(parent)
+                shown_parent = parent.ReplacePrefix(parent_prim, merged_into.get(parent_prim, parent_prim))
+                groups.setdefault((shown_parent, looks[path]), []).append(path)
+            for members in groups.values():
+                shown = min(members, key=port_by_spec_path.get)  # traversal gives earlier siblings lower ports
+                counts[shown] = sum(member.GetParentPath() == shown.GetParentPath() for member in members)
+                for member in members:
+                    if member != shown:
+                        merged_into[member] = shown
+
+        port_map = {}  # {port of a merged row: port of the row showing it}
+        for path, shown in merged_into.items():
+            shown_info_ports = {items[port].key: port for port in info_ports_by_path[shown]}
+            shown_port = port_by_spec_path[shown]
+            port_map[port_by_spec_path[path]] = shown_port
+            for port in info_ports_by_path[path]:
+                port_map[port] = shown_info_ports.get(items[port].key, shown_port)
+        for port, shown_port in port_map.items():
+            del items[port]
+            if port in unresolved:
+                for dependency_layer, dependencies in unresolved.pop(port).items():
+                    unresolved.setdefault(shown_port, {}).setdefault(dependency_layer, []).extend(dependencies)
+        for key, port in port_by_spec_path.items():
+            port_by_spec_path[key] = port_map.get(port, port)
+        for path, count in counts.items():
+            if count > 1:
+                port = port_by_spec_path[path]
+                items[port] = dataclasses.replace(items[port], key=f"{items[port].key} ×{count}")
 
     def _add_edge(self, source_node_key, source_port_key, target_node_key, target_port_key, attrs):
         edge_key = (source_port_key, target_port_key)
