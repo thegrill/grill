@@ -25,6 +25,7 @@ _IMAGES = Path(__file__).resolve().parent / "source" / "images"
 _ASSET = "entity/chemistry_bottle01/chemistry_bottle01.usda"
 _PARKING_LOT = Path(__file__).resolve().parents[1] / "tests" / "diagrams_test_bed" / "parking_lot" / "ParkingLot.usda"
 _ASSETS = {"OpenUSD": _PARKING_LOT}  # style: asset to record, when not the ALab one
+_MID_CAPTIONS = {"OpenUSD": "Mid detail counts the arcs of each asset by type"}  # style: caption, when not the default
 _STYLES = {"NAS": "asset_structure_nas.gif", "NVidia": "asset_structure_nvidia.gif", "OpenUSD": "asset_structure_openusd.gif"}  # style: image name
 SIZE = QtCore.QSize(1280, 720)
 FPS = 10
@@ -185,7 +186,7 @@ def _record(asset, style, out):
     rec.key(QtCore.Qt.Key_1, "1")
     rec.hold(1.2)
     rec.key(QtCore.Qt.Key_2, "2")
-    rec.caption = "Mid detail keeps prims with composition arcs"
+    rec.caption = _MID_CAPTIONS.get(style, "Mid detail keeps prims with composition arcs")
     frame_all()
     rec.hold(1.5)
 

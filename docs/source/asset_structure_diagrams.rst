@@ -17,7 +17,7 @@ Facilities can provide their own diagram style (grouping of layers, colors and l
 
 .. tab:: OpenUSD
 
-    Every node is an asset: a layer starts a new node when the prim it brings in is a model (by its ``kind`` or asset info), other layers merge into the node that brought them in. Mid detail shows the model hierarchy and collapses other prims into ``<...>``.
+    Every node is an asset: a layer starts a new node when the prim it brings in is a model (by its ``kind`` or asset info), other layers merge into the node that brought them in. Mid detail counts each asset's arcs by type, high detail shows the model hierarchy and collapses other prims into ``<...>``.
 
     .. image:: images/asset_structure_openusd.gif
 
