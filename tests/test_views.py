@@ -924,6 +924,17 @@ class TestViews(unittest.TestCase):
         for lod in _graph._LOD.LOW, _graph._LOD.MID, _graph._LOD.HIGH:
             self.assertEqual(custom_rows[lod], [key for key in default_rows[lod] if key not in {"kind", "defaultPrim", "Geometry"}])
 
+    def test_asset_structure_nvidia_mid_shows_prims_with_arcs(self):
+        """NVidia mid detail shows prims with references or payloads and their ancestors, high detail shows all."""
+        layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot.parent / "Car_geom.usda"))
+        graph = _diagrams._AssetStructureGraphNVidia()
+        node = graph._add_node_from_layer(layer)
+        graph._prepare_for_display(node)
+        items = graph.nodes[node]._data['items']
+        rows = {lod: [items[port].key for port in ports] for lod, ports in graph.nodes[node]._data['ports'].items()}
+        self.assertEqual(rows[_graph._LOD.MID], ["Car_geom.usda", "Car", "Wheel", "references"])
+        self.assertEqual(sorted(rows[_graph._LOD.HIGH]), ["Body", "Car", "Car_geom.usda", "Wheel", "defaultPrim", "references"])
+
     def test_asset_structure_mid_source_port(self):
         """Edges start from the row of their layer at mid detail, unless _mid_source_port says otherwise."""
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario))

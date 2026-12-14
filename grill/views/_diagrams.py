@@ -466,12 +466,32 @@ class _AssetStructureGraph(nx.MultiDiGraph):
 class _AssetStructureGraphNVidia(_AssetStructureGraph):
     BG_CELL_ATTRS = {"bgcolor": _BG_CELL_COLOR, "fontcolor": "#8F8F8F"}
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._prims_with_arcs = {}  # {(layer, prim path): bool}
+
     def _attributes(self, spec):
         NVIDIA_GREEN = "#76B900"
         WHITE_BG = _BG_CELL_COLOR
         if isinstance(spec, Sdf.PrimSpec):
             return {'bgcolor': NVIDIA_GREEN, 'fontcolor': WHITE_BG}
         return {}
+
+    def _lod_for_item(self, obj, info, anchor):
+        """At mid detail, show only the prims with references or payloads and their ancestors."""
+        lod = super()._lod_for_item(obj, info, anchor)
+        if lod == _graph._LOD.MID and isinstance(obj, Sdf.PrimSpec) and obj != obj.layer.pseudoRoot and not self._has_arcs(obj):
+            return _graph._LOD.HIGH
+        return lod
+
+    def _has_arcs(self, spec):
+        """Whether a prim spec or any of its descendants (variants included) has references or payloads."""
+        key = (spec.layer, spec.path)
+        if (has_arcs := self._prims_with_arcs.get(key)) is None:
+            has_arcs = self._prims_with_arcs[key] = (
+                spec.hasReferences or spec.hasPayloads or any(map(self._has_arcs, _child_prims(spec)))
+            )
+        return has_arcs
 
 
 class _AssetStructureGraphNAS(_AssetStructureGraph):
