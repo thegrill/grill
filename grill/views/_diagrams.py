@@ -103,6 +103,10 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         except KeyError:
             return None
 
+    def _mid_source_port(self, node_id, anchor_layer, dependency_type):
+        """Port of the row that edges of a dependency start from at mid level of detail: the row of its layer."""
+        return self.nodes[node_id]._data['visited_layer_spec_path_ports'][anchor_layer][anchor_layer.pseudoRoot.path]
+
     def _expand_dependencies(self, keys, *, recursive=False):
         resolver_context = self._resolver_context
         def _handle_upstream_dependency(anchor_layer, dependency_info, source_node_key, source_port_key, lod):
@@ -125,7 +129,7 @@ class _AssetStructureGraph(nx.MultiDiGraph):
                     label='',
                     style='',
                 )
-                source_anchor_port = self.nodes[source_node_key]._data['visited_layer_spec_path_ports'][anchor_layer][anchor_layer.pseudoRoot.path]
+                source_anchor_port = self._mid_source_port(source_node_key, anchor_layer, dependency_type)
                 edge_data._source_plug_attrs._lods[_graph._LOD.MID].update(
                     source_port_key=source_anchor_port,
                     tailport=f"C{tailport_col_index}R{source_anchor_port}",

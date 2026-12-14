@@ -924,6 +924,22 @@ class TestViews(unittest.TestCase):
         for lod in _graph._LOD.LOW, _graph._LOD.MID, _graph._LOD.HIGH:
             self.assertEqual(custom_rows[lod], [key for key in default_rows[lod] if key not in {"kind", "defaultPrim", "Geometry"}])
 
+    def test_asset_structure_mid_source_port(self):
+        """Edges start from the row of their layer at mid detail, unless _mid_source_port says otherwise."""
+        layer = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario))
+
+        def mid_source_ports(graph):
+            graph._expand_dependencies([graph._add_node_from_layer(layer)])
+            return {graph.edges[edge]._source_plug_attrs._lods[_graph._LOD.MID]['source_port_key'] for edge in graph.edges}
+
+        self.assertEqual(mid_source_ports(_diagrams._AssetStructureGraph()), {0})  # scenario.usda row
+
+        class Graph(_diagrams._AssetStructureGraph):
+            def _mid_source_port(self, node_id, anchor_layer, dependency_type):
+                return 42
+
+        self.assertEqual(mid_source_ports(Graph()), {42})
+
     def test_asset_structure_openusd_parking_lot(self):
         """Layers are grouped by the model hierarchy: assets bring in their own node, everything else is merged."""
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot))
