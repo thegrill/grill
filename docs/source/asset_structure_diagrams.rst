@@ -1,9 +1,9 @@
-Asset Structure Diagrams
-------------------------
+Asset Structure
+---------------
 
 From a given :ref:`glossary:layer`, draw how an asset is structured: nodes hold the contents of one or more layers, and edges are the sublayers, references and payloads between them.
 
-Open it from the ``Layer Stack`` / ``Composition`` context menu in USDView (``Inspect Asset Structure``) or from the Grill menu in Maya (``Asset Structure Viewer``).
+Open it from the ``Layer Stack`` / ``Composition`` context menu in USDView or from the Grill menu in Maya.
 
 A diagram style decides:
 
