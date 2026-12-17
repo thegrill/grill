@@ -105,6 +105,13 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         except KeyError:
             return None
 
+    def _arc_port(self, spec, info_key, arc_port, spec_port):
+        """Port of the row that edges of a composition arc start from at high level of detail: the arc's own row.
+
+        ``spec_port`` is the row of the prim spec authoring the arc, or of its layer for sublayers.
+        """
+        return arc_port
+
     def _mid_source_port(self, node_id, anchor_layer, dependency_type):
         """Port of the row that edges of a dependency start from at mid level of detail: the row of its layer."""
         return self.nodes[node_id]._data['visited_layer_spec_path_ports'][anchor_layer][anchor_layer.pseudoRoot.path]
@@ -312,11 +319,12 @@ class _AssetStructureGraph(nx.MultiDiGraph):
                     if info_key in {"references", "payload"}:
                         port_item_lod = self._lod_for_item(spec, info_key, anchor)
                         port_index = _add_item(port_item_lod, property_depth, info_key, "@...@", collections.ChainMap(_EDGE_COLORS[type(info)], attrs))
+                        arc_port = self._arc_port(spec, info_key, port_index, this_spec_index)
                         for dependency_arc in info.GetAddedOrExplicitItems():
                             dependency_path = dependency_arc.assetPath
                             color = _EDGE_COLORS[type(info)]
                             if dependency_path:
-                                _add_dependency(port_index, layer, dependency_path, dependency_arc.primPath, color, type(info), port_item_lod)
+                                _add_dependency(arc_port, layer, dependency_path, dependency_arc.primPath, color, type(info), port_item_lod)
                             else:
                                 internal_dependencies.setdefault(port_index, []).append((dependency_arc.primPath, color))
 
@@ -369,8 +377,9 @@ class _AssetStructureGraph(nx.MultiDiGraph):
                         edge_color = _EDGE_COLORS[info_key]
                         sublayers_item_lod = self._lod_for_item(spec, info_key, anchor)
                         this_index = _add_item(sublayers_item_lod, depth, info_key, "@...@", collections.ChainMap(edge_color, {'bgcolor': _BG_CELL_COLOR}))
+                        arc_port = self._arc_port(spec, info_key, this_index, layer_spec_index)
                         for dependency_path in info:
-                            _add_dependency(this_index, layer, dependency_path, path, _EDGE_COLORS[info_key], info_key, sublayers_item_lod)
+                            _add_dependency(arc_port, layer, dependency_path, path, _EDGE_COLORS[info_key], info_key, sublayers_item_lod)
                     if info_key == "defaultPrim":
                         this_index = _add_item(self._lod_for_item(spec, info_key, anchor), depth, info_key, info, BG_CELL_ATTRS)
                         port_by_spec_path[layer.defaultPrim] = this_index

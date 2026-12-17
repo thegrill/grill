@@ -114,10 +114,10 @@ def _diagram_layers_by_node(graph):
 
 def _diagram_edges(graph):
     """Edges as (source node, source prim (or layer), source row, target node, target row, target row value)."""
-    def owner(items, port):  # closest previous layer row, or row less indented than the given one
+    def owner(items, port):  # closest previous layer row, or row less indented than the given one (or itself)
         depth = items[port].depth
         is_owner = lambda item: item.value is _graph._TOTAL_SPAN or item.depth < depth
-        return items[max(p for p, item in items.items() if p < port and is_owner(item))].key
+        return items[max((p for p, item in items.items() if p < port and is_owner(item)), default=port)].key
 
     roots = {node: root.GetDisplayName() for root, node in graph._node_by_root_layer.items()}
     result = []
@@ -129,6 +129,11 @@ def _diagram_edges(graph):
             roots[target], target_item.key, target_item.value if isinstance(target_item.value, str) else "",
         ))
     return sorted(result)
+
+
+def _openusd_edges(graph):
+    """Edges as (source node, source row, target node, target row): OpenUSD edges start from the row authoring them."""
+    return sorted((source, row, target, target_row) for source, _, row, target, target_row, _ in _diagram_edges(graph))
 
 
 class TestViews(unittest.TestCase):
@@ -1028,6 +1033,21 @@ def Xform "Set" {
         label = _graph._adjust_graphviz_html_table_label(f'<<table BORDER="4">{rows[1]}</table>>')
         self.assertIn('style="border-bottom: 1px solid #333333"', label)  # Qt ignores SIDES
         self.assertNotIn("SIDES", label)
+
+    def test_asset_structure_arc_port(self):
+        """Arcs start from their own row at high detail, unless _arc_port says otherwise."""
+        layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot))
+
+        def edges(graph):
+            graph._expand_dependencies([graph._add_node_from_layer(layer)])
+            return _openusd_edges(graph)
+
+        class Graph(_diagrams._AssetStructureGraph):
+            def _arc_port(self, spec, info_key, arc_port, spec_port):
+                return spec_port
+
+        self.assertEqual({row for _, row, *_ in edges(_diagrams._AssetStructureGraph())}, {"references", "subLayers"})
+        self.assertEqual({row for _, row, *_ in edges(Graph())}, {"ParkingLot.usda", "Car_1", "Car_2", "Van_1", "Ground"})
 
     def test_asset_structure_openusd_parking_lot(self):
         """Layers are grouped by the model hierarchy: assets bring in their own node, everything else is merged."""
