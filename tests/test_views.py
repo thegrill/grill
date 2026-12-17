@@ -1013,6 +1013,22 @@ def Xform "Set" {
 
         self.assertEqual(mid_source_ports(Graph()), {42})
 
+    def test_table_title_line_and_hidden_empty_values(self):
+        """Titles draw a bottom line when asked, except on the last row; empty values can show no box."""
+        T, LOD, title = _graph._TableItem, _graph._LOD, _graph._TOTAL_SPAN
+        plain = {"bgcolor": "white"}
+        styled = {**plain, "__border_bottom__": "#333333", "__hide_empty_value__": True}
+        for attrs in plain, styled:
+            items = {0: T(LOD.HIGH, 1, "Prim", "", attrs), 1: T(LOD.HIGH, 1, "a.usda", title, attrs), 2: T(LOD.HIGH, 1, "b.usda", title, attrs)}
+            rows = dict(_graph._to_table(items))
+            self.assertEqual('SIDES="B"' in rows[1], attrs is styled)
+            self.assertNotIn('SIDES="B"', rows[2])  # nothing below the last row
+            self.assertEqual('BORDER="0" COLOR="#E0E0E0" COLSPAN="1" PORT="C1R0" WIDTH="50">' in rows[0], attrs is styled)
+            self.assertEqual('<td BORDER="0" PORT="C1R1"></td>' in rows[1], attrs is styled)  # no background either
+        label = _graph._adjust_graphviz_html_table_label(f'<<table BORDER="4">{rows[1]}</table>>')
+        self.assertIn('style="border-bottom: 1px solid #333333"', label)  # Qt ignores SIDES
+        self.assertNotIn("SIDES", label)
+
     def test_asset_structure_openusd_parking_lot(self):
         """Layers are grouped by the model hierarchy: assets bring in their own node, everything else is merged."""
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot))
