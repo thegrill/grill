@@ -629,9 +629,16 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
         with their total count.
       - high: the model hierarchy of every layer in the asset: prims with a model kind (or asset identity), prims
         without kind whose reference or payload targets a model prim, and their ancestors. Every other run of prims
-        collapses into a ``<...>`` row. Other prim metadata is not shown.
+        collapses into a ``<...>`` row. Other prim metadata is not shown. Arcs start from the row of the prim authoring
+        them (or of the ``<...>`` hiding it), sublayers from their layer's name.
+
+    Each layer's name is shown below its rows, starting with the asset's own layer.
     """
-    BG_CELL_ATTRS = _PRIM_ATTRS = {"bgcolor": "#EEEEEE", "fontcolor": "black"}
+    BG_CELL_ATTRS = _PRIM_ATTRS = {"bgcolor": "#EEEEEE", "fontcolor": "black", "__hide_empty_value__": True}
+    _LAYER_ATTRS = {
+        "bgcolor": "white", "fontcolor": "black", "__text_handlers__": [lambda text: f"<b>{text}</b>"],
+        "__border_bottom__": "#333333", "__hide_empty_value__": True,
+    }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -686,7 +693,7 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
 
     def _attributes(self, obj):
         if isinstance(obj, Sdf.Layer):
-            return {'bgcolor': "white", 'fontcolor': "black", '__text_handlers__': [lambda text: f"<b>{text}</b>"]}
+            return dict(self._LAYER_ATTRS)
         elif isinstance(obj, Sdf.PrimSpec):
             attrs = dict(self._PRIM_ATTRS)
             if obj.instanceable:
@@ -717,11 +724,12 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
         LOD = _graph._LOD
         if isinstance(obj, Sdf.Layer):  # the asset, and the layers merged into it
             return LOD.LOW if obj == anchor else LOD.HIGH
-        if obj.path == Sdf.Path.absoluteRootPath:
-            return LOD.HIGH if info == "subLayers" else None
-        if info in {"", "references", "payload"} and self._in_model_hierarchy(obj):
+        if not info and obj.path != Sdf.Path.absoluteRootPath and self._in_model_hierarchy(obj):
             return LOD.HIGH
-        return None
+        return None  # arcs are drawn from their prim (or layer) row, see _arc_port
+
+    def _arc_port(self, spec, info_key, arc_port, spec_port):
+        return spec_port
 
     def _arc_ports(self, node_id):
         """{dependency type: port} of the mid detail rows counting the arcs to other files of a node's layers."""
@@ -764,26 +772,43 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
         prim_ports = {path: port for path, port in ports.items() if isinstance(path, Sdf.Path) and path.IsPrimPath()}
         is_shown = lambda port: layer_items[port].lod is not None
 
+        def parent_prim(path):  # closest ancestor prim path (skipping variant selections), or the root path
+            ancestor = path.GetParentPath()
+            while ancestor != Sdf.Path.absoluteRootPath and ancestor not in prim_ports:
+                ancestor = ancestor.GetParentPath()
+            return ancestor
+
         # Prims outside the model hierarchy collapse into a "<...>" row, placed where the first one of them was under
         # their closest shown ancestor (or layer).
         collapsed_into = {}  # {hidden prim port: port of its closest shown ancestor or layer}
         for path, port in prim_ports.items():
-            ancestor = path.GetParentPath()
-            while ancestor != Sdf.Path.absoluteRootPath and ancestor not in prim_ports:  # skip variant selections
-                ancestor = ancestor.GetParentPath()
-            ancestor_port = prim_ports.get(ancestor, layer_port)
+            ancestor_port = prim_ports.get(parent_prim(path), layer_port)
             if not is_shown(port) and is_shown(ancestor_port):
                 collapsed_into[port] = ancestor_port
+        dots = {}  # {shown ancestor or layer port: port of its "<...>" row}
         if collapsed_into:
             new_port = count(max(items) + 1)
-            result, collapsed = {}, set()
+            result = {}
             for port, item in layer_items.items():
-                if (ancestor_port := collapsed_into.get(port)) is not None and ancestor_port not in collapsed:
-                    collapsed.add(ancestor_port)
-                    result[next(new_port)] = _graph._TableItem(_graph._LOD.HIGH, item.depth, "<...>", "", self._PRIM_ATTRS)
+                if (ancestor_port := collapsed_into.get(port)) is not None and ancestor_port not in dots:
+                    dots[ancestor_port] = next(new_port)
+                    result[dots[ancestor_port]] = _graph._TableItem(_graph._LOD.HIGH, item.depth, "<...>", "", self._PRIM_ATTRS)
                 result[port] = item
             layer_items.clear()  # update in place: the node's items chain this same mapping
             layer_items.update(result)
+
+        # Arcs of collapsed prims start from the "<...>" row hiding them.
+        unresolved = self.nodes[node_id]._data['dependencies'][_DependencyStatus.UNRESOLVED]
+        for path, port in prim_ports.items():
+            if port in unresolved and not is_shown(port):
+                top = path  # the hidden prim whose parent is shown
+                while (top_port := prim_ports[top]) not in collapsed_into:
+                    top = parent_prim(top)
+                dots_port = dots[collapsed_into[top_port]]
+                for dependency_layer, dependencies in unresolved.pop(port).items():
+                    unresolved.setdefault(dots_port, {}).setdefault(dependency_layer, []).extend(dependencies)
+
+        layer_items[layer_port] = layer_items.pop(layer_port)  # the layer's name goes below its rows
 
         # Edges to the default prim land on its row, edges to rows that are never shown land on the layer row.
         if layer.defaultPrim in ports:

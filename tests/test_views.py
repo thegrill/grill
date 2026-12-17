@@ -1068,16 +1068,16 @@ def Xform "Set" {
             "Car.usda": ["Car.usda", "Car_geom.usda", "Wheel.usda"],  # payload with no kind, subcomponent reference
             "Van.usda": ["Van.usda", "Van_model.usda"],
         })
-        self.assertEqual(_diagram_edges(graph), [
-            # edges to prims never shown land on their layer row
-            ("Car.usda", "Car", "payload", "Car.usda", "Car_geom.usda", ""),
-            ("Car.usda", "Wheel", "references", "Car.usda", "Wheel.usda", ""),
-            ("ParkingLot.usda", "Car_1", "references", "Car.usda", "Car", "Xform"),  # default prim
-            ("ParkingLot.usda", "Car_2", "references", "Car.usda", "Car", "Xform"),  # explicit prim path
-            ("ParkingLot.usda", "Ground", "references", "ParkingLot.usda", "Ground.usda", ""),
-            ("ParkingLot.usda", "ParkingLot.usda", "subLayers", "ParkingLot.usda", "ParkingLot_lights.usda", ""),
-            ("ParkingLot.usda", "Van_1", "references", "Van.usda", "Van", "Xform"),
-            ("Van.usda", "Van.usda", "subLayers", "Van.usda", "Van_model.usda", ""),
+        self.assertEqual(_openusd_edges(graph), [
+            # arcs start from the row of the prim authoring them, or from the <...> hiding it
+            ("Car.usda", "<...>", "Car.usda", "Wheel.usda"),  # Body (no kind) references Wheel
+            ("Car.usda", "Car", "Car.usda", "Car_geom.usda"),  # payload
+            ("ParkingLot.usda", "<...>", "ParkingLot.usda", "Ground.usda"),  # Ground has no kind
+            ("ParkingLot.usda", "Car_1", "Car.usda", "Car"),  # default prim
+            ("ParkingLot.usda", "Car_2", "Car.usda", "Car"),  # explicit prim path
+            ("ParkingLot.usda", "ParkingLot.usda", "ParkingLot.usda", "ParkingLot_lights.usda"),  # sublayers start from their layer
+            ("ParkingLot.usda", "Van_1", "Van.usda", "Van"),
+            ("Van.usda", "Van.usda", "Van.usda", "Van_model.usda"),
         ])  # Car_3 internal reference has no layer dependency
         view = browser.findChild(_diagrams._AssetStructureGraphView)
         view.view(graph.nodes)
@@ -1106,21 +1106,23 @@ def Xform "Set" {
         self.assertEqual(rows("Van.usda", mid), [("Van.usda", title), ("subLayers", "1")])
 
         high = _graph._LOD.HIGH
+        # each layer's name is shown below its rows, the asset's own layer first; arcs have no rows of their own
         self.assertEqual(rows("ParkingLot.usda", high), [
-            "ParkingLot.usda", "subLayers", "ParkingLot",  # assembly
+            "ParkingLot",  # assembly
             "<...>",  # Ground (no kind) and Car_3 (internal reference to a prim without kind)
-            "Van_1", "references", "Car_2", "references", "Car_1", "references",  # no kind, but they reference models
-            "Ground.usda", "<...>",
-            "ParkingLot_lights.usda", "<...>",
+            "Van_1", "Car_2", "Car_1",  # no kind, but they reference models
+            "ParkingLot.usda",
+            "<...>", "ParkingLot_lights.usda",
+            "<...>", "Ground.usda",
         ])
         self.assertEqual(rows("Car.usda", high), [
-            "Car.usda", "Car", "payload",  # component
-            "Car_geom.usda", "<...>",
-            "Wheel.usda", "<...>",  # subcomponent
+            "Car", "Car.usda",  # component
+            "<...>", "Car_geom.usda",
+            "<...>", "Wheel.usda",  # subcomponent
         ])
         self.assertEqual(rows("Van.usda", high), [
-            "Van.usda", "subLayers", "Van",  # component kind authored on its sublayer
-            "Van_model.usda", "Van", "<...>",
+            "Van", "Van.usda",  # component kind authored on its sublayer
+            "Van", "<...>", "Van_model.usda",
         ])
 
     def test_asset_structure_openusd_scenario(self):
@@ -1132,12 +1134,12 @@ def Xform "Set" {
             "factory.usda": ["factory.usda"],  # assembly
             "barrel.usda": ["barrel.usda"],  # component
         })
-        self.assertEqual(_diagram_edges(graph), [
-            ("factory.usda", "Barrel_0 ×2", "references", "barrel.usda", "Barrel", "Xform"),  # same look, merged
-            ("scenario.usda", "Barrel_0 ×2", "references", "barrel.usda", "Barrel", "Xform"),
-            ("scenario.usda", "Factory_0", "references", "factory.usda", "Factory", "Scope"),
-            ("scenario.usda", "Factory_1", "references", "factory.usda", "Factory", "Scope"),
-            ("scenario.usda", "LoadingDock_1", "references", "scenario.usda", "LoadingDock", "Scope"),
+        self.assertEqual(_openusd_edges(graph), [
+            ("factory.usda", "Barrel_0 ×2", "barrel.usda", "Barrel"),  # same look, merged
+            ("scenario.usda", "<...>", "scenario.usda", "LoadingDock"),  # LoadingDock_1 has no kind
+            ("scenario.usda", "Barrel_0 ×2", "barrel.usda", "Barrel"),
+            ("scenario.usda", "Factory_0", "factory.usda", "Factory"),
+            ("scenario.usda", "Factory_1", "factory.usda", "Factory"),
         ])
 
     def test_asset_structure_openusd_is_model(self):
