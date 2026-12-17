@@ -1,6 +1,6 @@
 # OpenUSD built from source (with imaging and usdview) plus grill, for changing both repos together.
 # Holds OpenUSD's build dependencies but not OpenUSD itself: the source build installs into this environment.
-# See docs/source/usd_dev.md (TBD) or the cloud setup notes in CLAUDE.md.
+# Build and test steps: CLAUDE.md in chrizzFTD/OpenUSD ("Full build with imaging and usdview").
 name: usd-dev
 channels:
   - conda-forge
