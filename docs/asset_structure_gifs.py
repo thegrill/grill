@@ -1,4 +1,4 @@
-"""Re-create the asset structure diagram GIFs of the docs from the ALab ``chemistry_bottle01`` entity.
+"""Re-create the asset structure diagram GIFs of the docs from the ALab ``lab_inspiration01`` entity.
 
 Drives the real dialog with Qt events (clicks, rubber band selection, keys, ctrl + wheel zoom, alt + drag),
 draws a cursor and a caption on each frame, then encodes them with ffmpeg (needs ``ffmpeg`` on PATH).
@@ -19,8 +19,9 @@ from grill.views._qt import QtWidgets, QtCore, QtGui
 from grill.views import _diagrams
 
 _IMAGES = Path(__file__).resolve().parent / "source" / "images"
-_ASSET = "entity/chemistry_bottle01/chemistry_bottle01.usda"
-_STYLES = {"NAS": "asset_structure_nas.gif", "NVidia": "asset_structure_nvidia.gif"}  # style: image name
+_ASSET = "entity/lab_inspiration01/lab_inspiration01.usda"
+_MID_CAPTIONS = {"OpenUSD": "Mid detail counts the arcs of each asset by type"}  # style: caption, when not the default
+_STYLES = {"NAS": "asset_structure_nas.gif", "NVidia": "asset_structure_nvidia.gif", "OpenUSD": "asset_structure_openusd.gif"}  # style: image name
 SIZE = QtCore.QSize(1280, 720)
 FPS = 10
 
@@ -180,7 +181,7 @@ def _record(asset, style, out):
     rec.key(QtCore.Qt.Key_1, "1")
     rec.hold(1.2)
     rec.key(QtCore.Qt.Key_2, "2")
-    rec.caption = "Mid detail keeps prims with composition arcs"
+    rec.caption = _MID_CAPTIONS.get(style, "Mid detail keeps prims with composition arcs")
     frame_all()
     rec.hold(1.5)
 
