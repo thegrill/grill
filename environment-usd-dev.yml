@@ -5,7 +5,7 @@ name: usd-dev
 channels:
   - conda-forge
 dependencies:
-  - python=3.14
+  - python=3.15
   # OpenUSD build dependencies (as used by conda-forge's openusd package)
   - tbb-devel
   - libopensubdiv

@@ -18,8 +18,8 @@ PyPI's `usd-core` has no USDView, so there are two environments (cloud sessions 
 - `/opt/grill-usd`: full OpenUSD from conda-forge (`environment.yml`), with usdview, sdffilter and usdrecord.
   Its PySide6 lacks QtWebEngine and QtCharts.
 
-When a session also has `chrizzFTD/OpenUSD`, `/opt/usd-dev` (`environment-usd-dev.yml`, Python 3.14) holds OpenUSD's
-build dependencies but no OpenUSD: build it from `../OpenUSD` into that prefix on request (about 50 min; steps in
+When a session also has `chrizzFTD/OpenUSD`, `/opt/usd-dev` (`environment-usd-dev.yml`, Python 3.15) holds OpenUSD's
+build dependencies but no OpenUSD: build it from `../OpenUSD` into that prefix on request (about 45 min; steps in
 OpenUSD's `CLAUDE.md`), then `pip install --no-deps -e .` there to test grill against it.
 
 Cloud sessions also have test assets in `/opt/grill-assets`: `Kitchen_set/Kitchen_set.usd` and
