@@ -1,0 +1,31 @@
+# OpenUSD built from source (with imaging and usdview) plus grill, for changing both repos together.
+# Holds OpenUSD's build dependencies but not OpenUSD itself: the source build installs into this environment.
+# Build and test steps: CLAUDE.md in chrizzFTD/OpenUSD ("Full build with imaging and usdview").
+name: usd-dev
+channels:
+  - conda-forge
+dependencies:
+  - python=3.15
+  # OpenUSD build dependencies (as used by conda-forge's openusd package)
+  - tbb-devel
+  - libopensubdiv
+  - libmaterialx
+  - glfw
+  - pyside6
+  - pyopengl
+  - jinja2  # usdGenSchema
+  # build tools
+  - cmake>=3.26,<4
+  - ninja
+  - ccache
+  - gdb
+  # grill runtime and tests
+  - graphviz
+  - networkx>=3.4
+  - pydot>=3.0.1
+  - numpy
+  - pytest
+  - pytest-cov
+  - pip
+  - pip:
+      - grill-names>=2.6.0
