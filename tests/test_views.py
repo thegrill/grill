@@ -1109,8 +1109,8 @@ def Xform "Set" {
         # each layer's name is shown below its rows, the asset's own layer first; arcs have no rows of their own
         self.assertEqual(rows("ParkingLot.usda", high), [
             "ParkingLot",  # assembly
-            "<...>",  # Ground (no kind) and Car_3 (internal reference to a prim without kind)
             "Van_1", "Car_2", "Car_1",  # no kind, but they reference models
+            "<...>",  # last of its level: Ground (no kind) and Car_3 (internal reference to a prim without kind)
             "ParkingLot.usda",
             "<...>", "ParkingLot_lights.usda",
             "<...>", "Ground.usda",
@@ -1128,7 +1128,15 @@ def Xform "Set" {
     def test_asset_structure_openusd_scenario(self):
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario))
         graph = _diagrams._AssetStructureGraphOpenUSD()
-        graph._expand_dependencies([graph._add_node_from_layer(layer)], recursive=True)
+        node = graph._add_node_from_layer(layer)
+        graph._expand_dependencies([node], recursive=True)
+        items, ports = graph.nodes[node]._data['items'], graph.nodes[node]._data['ports'][_graph._LOD.HIGH]
+        self.assertEqual([(items[port].depth, items[port].key) for port in sorted(ports, key=ports.get)][:5], [
+            (1, "Factory_1"), (1, "Factory_0"),
+            (2, "<...>"),  # Factory_0's prototypes overrides, last under it
+            (1, "<...>"),  # LoadingDock_1 (no kind), last of the layer's prims
+            (0, "scenario.usda"),
+        ])
         self.assertEqual(_diagram_layers_by_node(graph), {
             "scenario.usda": ["loading_dock.usda", "scenario.usda"],  # LoadingDock has no kind
             "factory.usda": ["factory.usda"],  # assembly

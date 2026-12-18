@@ -778,8 +778,8 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
                 ancestor = ancestor.GetParentPath()
             return ancestor
 
-        # Prims outside the model hierarchy collapse into a "<...>" row, placed where the first one of them was under
-        # their closest shown ancestor (or layer).
+        # Prims outside the model hierarchy collapse into a "<...>" row, the last one under their closest shown
+        # ancestor (or layer), like the end of a list: "Car_1, Car_2, ...".
         collapsed_into = {}  # {hidden prim port: port of its closest shown ancestor or layer}
         for path, port in prim_ports.items():
             ancestor_port = prim_ports.get(parent_prim(path), layer_port)
@@ -788,12 +788,26 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
         dots = {}  # {shown ancestor or layer port: port of its "<...>" row}
         if collapsed_into:
             new_port = count(max(items) + 1)
-            result = {}
-            for port, item in layer_items.items():
-                if (ancestor_port := collapsed_into.get(port)) is not None and ancestor_port not in dots:
+            dots_items = {}  # {shown ancestor or layer port: its "<...>" row}
+            for port, ancestor_port in sorted(collapsed_into.items()):
+                if ancestor_port not in dots:
                     dots[ancestor_port] = next(new_port)
-                    result[dots[ancestor_port]] = _graph._TableItem(_graph._LOD.HIGH, item.depth, "<...>", "", self._PRIM_ATTRS)
+                    dots_items[ancestor_port] = _graph._TableItem(_graph._LOD.HIGH, layer_items[port].depth, "<...>", "", self._PRIM_ATTRS)
+
+            def close(ancestor_port):  # the "<...>" row of an ancestor goes right after the rows under it
+                if ancestor_port in dots:
+                    result[dots[ancestor_port]] = dots_items[ancestor_port]
+
+            result, open_ancestors, prim_rows = {}, [], set(prim_ports.values())  # [(port, depth)] of the prims above
+            for port, item in layer_items.items():
+                while open_ancestors and item.depth <= open_ancestors[-1][1]:
+                    close(open_ancestors.pop()[0])
                 result[port] = item
+                if port in prim_rows:
+                    open_ancestors.append((port, item.depth))
+            for ancestor_port, _ in reversed(open_ancestors):
+                close(ancestor_port)
+            close(layer_port)  # the layer's own "<...>" ends its rows
             layer_items.clear()  # update in place: the node's items chain this same mapping
             layer_items.update(result)
 
