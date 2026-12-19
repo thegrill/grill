@@ -51,6 +51,8 @@ To check built docs pages (tabs, image comparisons), script Playwright from `.ve
   with a `RuntimeWarning`, which `filterwarnings = error` turns into a collection error. Run the Qt-free tests
   with `PYTHON_GIL=1` (or `PYTHON_GIL=0` to stress the bindings) and `--noconftest`, since `tests/conftest.py`
   imports Qt: `PYTHON_GIL=1 python -m pytest --noconftest tests/test_usd.py tests/test_cook.py`.
+  OpenUSD built with `-DPXR_ENABLE_PYTHON_FREE_THREADING=ON` (fork branch `claude/python-3.15t-nogil`) keeps
+  the GIL off and needs no `PYTHON_GIL`.
 - When run as root, QtWebEngine kills the process without a traceback unless `QTWEBENGINE_DISABLE_SANDBOX=1`
   is set. `tests/conftest.py` and `graph_views_snapshot.py` set it; ad-hoc scripts must too.
 - Editable installs skip `grill.pth`, so usdview won't find the Grill plugin unless `PXR_PLUGINPATH_NAME`
