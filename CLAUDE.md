@@ -53,6 +53,16 @@ To check built docs pages (tabs, image comparisons), script Playwright from `.ve
   imports Qt: `PYTHON_GIL=1 python -m pytest --noconftest tests/test_usd.py tests/test_cook.py`.
   OpenUSD built with `-DPXR_ENABLE_PYTHON_FREE_THREADING=ON` (fork branch `claude/python-3.15t-nogil`) keeps
   the GIL off and needs no `PYTHON_GIL`.
+- Free-threaded with usdview and Qt: OpenUSD's `claude/python-3.15t-imaging` builds imaging and usdview into
+  `/opt/usd-ft-img` (steps in OpenUSD's `CLAUDE.md`), with PySide6 from the free-threaded preview wheels
+  (`ctismer/pyside6-freethreading`, 6.12.1a4). All 33 tests pass, `tests/test_usdview.py` included, with no
+  `PYTHON_GIL` and the GIL still off afterwards:
+  `QTWEBENGINE_DISABLE_SANDBOX=1 xvfb-run -a /opt/usd-ft-img/bin/python -m pytest`.
+  That preview has QtCharts but no QtWebEngine (its WebEngine wheel holds only translations), so the graph
+  views use the `GRILL_SVG_VIEW_AS_PIXMAP` fallback from `tests/conftest.py`.
+- Don't run the tests with `python -W error`: pyparsing enables its diagnostics whenever `sys.warnoptions`
+  is set, and pydot's grammar then raises `PyparsingDiagnosticWarning` inside Qt slots, so the usdview tests
+  fail. `filterwarnings = error` already makes warnings errors.
 - When run as root, QtWebEngine kills the process without a traceback unless `QTWEBENGINE_DISABLE_SANDBOX=1`
   is set. `tests/conftest.py` and `graph_views_snapshot.py` set it; ad-hoc scripts must too.
 - Editable installs skip `grill.pth`, so usdview won't find the Grill plugin unless `PXR_PLUGINPATH_NAME`
