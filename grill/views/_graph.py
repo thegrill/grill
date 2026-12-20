@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import html
 import math
 import enum
@@ -65,6 +66,8 @@ def _adjust_graphviz_html_table_label(label):
         # QGraphicsTextItem seems to have trouble with HTML rounding, so we're controlling this via paint + custom style
         if label.startswith('<<table BORDER="4"'):
             label = label.removeprefix("<").removesuffix(">").replace('table BORDER="4"', 'table')
+            # Qt rich text ignores graphviz SIDES, but draws the same line from CSS
+            label = re.sub(r'COLOR="([^"]+)" SIDES="B"', r'style="border-bottom: 1px solid \1"', label)
         else:
             label = label.removeprefix("<").removesuffix(">").replace('table border="1" cellspacing="2" style="ROUNDED"', "table")
     return label
@@ -1134,11 +1137,12 @@ _BG_CELL_COLOR = "#FFFFFF"
 
 @dataclass(frozen=True, slots=True)
 class _TableItem:
-    lod: _LOD
+    lod: _LOD | None  # lowest level of detail showing this item, None to never show it
     depth: int
     key: str
     value: str
     display_attributes: dict
+    max_lod: _LOD = _LOD.HIGH  # highest level of detail showing this item
 
 
 @cache
@@ -1155,6 +1159,8 @@ def _format_display_cell(
         bgcolor: str,
         fontcolor: str,
         safe_entry: str,
+        border: bool = True,
+        bottom_border: str = "",
 ) -> str:
     """
     Format a single table cell with proper HTML attributes.
@@ -1167,6 +1173,8 @@ def _format_display_cell(
         bgcolor: Background color (empty string for no color)
         fontcolor: Font color (empty string for no color)
         safe_entry: HTML-escaped content to display
+        border: Whether regular cells draw their border
+        bottom_border: Color of a line along the bottom of the cell (empty string for none)
 
     Returns:
         HTML string for the table cell
@@ -1183,10 +1191,15 @@ def _format_display_cell(
         border_attr = '0'
     else:  # Regular cells with border
         height_attr = ''
+        border_attr = '1' if border else '0'
+
+    border_color = f'{_BORDER_COLOR}"'
+    if bottom_border:  # a line along the bottom only
         border_attr = '1'
+        border_color = f'{bottom_border}" SIDES="B"'
 
     return (
-        f'<TD{height_attr} BORDER="{border_attr}" COLOR="{_BORDER_COLOR}" '
+        f'<TD{height_attr} BORDER="{border_attr}" COLOR="{border_color} '
         f'COLSPAN="{colspan}" PORT="{port}" WIDTH="{width}"{bgcolor_attr}>'
         f'{font_wrap}</TD>'
     )
@@ -1206,6 +1219,9 @@ def _to_table(items: dict[int, _TableItem]):
 
     escape = _cached_escape
     format_cell = _format_display_cell
+    # Optional display attributes: "__border_bottom__" (a color) draws a line under a title row unless it is the
+    # last row, "__hide_empty_value__" shows no box for an empty value.
+    *_, last_port = items  # any mapping, ChainMap included
 
     for port_row_key, item in items.items():
         attrs = item.display_attributes
@@ -1228,9 +1244,11 @@ def _to_table(items: dict[int, _TableItem]):
                 bgcolor=bgcolor,
                 fontcolor=fontcolor,
                 safe_entry=safe_key,
+                bottom_border=attrs.get("__border_bottom__", "") if port_row_key != last_port else "",
             )
             port = f"C1R{port_row_key}"
-            value_cell = f'<td BORDER="0" BGCOLOR="{bgcolor or _BG_SPACE_COLOR}" PORT="{port}"></td>'
+            value_bgcolor = "" if attrs.get("__hide_empty_value__") else f' BGCOLOR="{bgcolor or _BG_SPACE_COLOR}"'
+            value_cell = f'<td BORDER="0"{value_bgcolor} PORT="{port}"></td>'
             tail = ""
         else:  # Handle regular key-value rows
             item_depth = item.depth
@@ -1259,14 +1277,16 @@ def _to_table(items: dict[int, _TableItem]):
                 safe_value = " "
             for text_handler in attrs.get("__text_handlers__", ()):
                 safe_value = text_handler(safe_value)
+            hide_value = not item_value and attrs.get("__hide_empty_value__")
             value_cell = format_cell(
                 is_total_span=False,
                 colspan=max_depth,
                 port=f"C1R{port_row_key}",
                 width=width,
-                bgcolor=bgcolor,
+                bgcolor="" if hide_value else bgcolor,
                 fontcolor=fontcolor,
                 safe_entry=safe_value,
+                border=not hide_value,
             )
         entry = f'{indentation}{key_cell}{value_cell}{tail}'
 

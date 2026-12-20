@@ -1,11 +1,16 @@
-Asset Structure Diagrams
-------------------------
+Asset Structure
+---------------
 
-From a given :ref:`glossary:layer`, draw how an asset is structured: every node is a :ref:`glossary:layer` with its contents, and edges are the sublayers, references and payloads between them.
+From a given root :ref:`glossary:layer`, explore its asset structure as a dependency graph: nodes display the contents of one or more layers, and edges are the :ref:`glossary:composition arcs` between them.
 
-Open it from the ``Layer Stack`` / ``Composition`` context menu in USDView (``Inspect Asset Structure``) or from the Grill menu in Maya (``Asset Structure Viewer``).
+Three asset structure styles are provided: one loosely inspired by `OpenUSD's <https://openusd.org/dev/api/_usd__page__scenegraph_instancing.html>`__ instancing diagrams, `NAS's <https://digitalproductionexamplelibrary.github.io/ALab/documentation/>`__ "entities and fragments", and `NVidia's <https://docs.omniverse.nvidia.com/usd/latest/learn-openusd/independent/modularity-guide/practical-examples.html>`__ practical examples of scalable asset structures. It's also possible to register custom styles.
 
-Facilities can provide their own diagram style (grouping of layers, colors and level of detail). The examples below are two such styles inspecting ``chemistry_bottle01`` from `Animal Logic's USD ALab`_:
+Open it from the ``Layer Stack`` / ``Composition`` context menu in ``USDView`` or from the ``Grill`` menu in ``Maya``.
+The example below inspects ``lab_inspiration01`` from `NAS's USD ALab`_:
+
+.. tab:: OpenUSD
+
+    .. image:: images/asset_structure_openusd.gif
 
 .. tab:: NAS
 
@@ -15,8 +20,13 @@ Facilities can provide their own diagram style (grouping of layers, colors and l
 
     .. image:: images/asset_structure_nvidia.gif
 
-- ``Expand Next Dependencies`` (or ``X``) adds the layers the selected ones depend on. ``Expand All Dependencies`` does it recursively.
-- ``1`` / ``2`` / ``3`` (or the buttons on the top left) switch the selected layers between low (layers only), mid (plus prims with composition arcs) and high (all contents) detail.
-- ``F`` frames the selection, ``Ctrl`` + mouse wheel zooms and ``Alt`` + drag moves layers.
+- Switch between registered styles in the top left drop down. Active layers stay in view.
+- ``1`` / ``2`` / ``3`` or ``─`` / ``═`` / ``⩩``: show the selected nodes at low, mid or high detail.
+- ``X`` or ``Expand Next Dependencies``: add the layers the selected nodes depend on. ``Expand All Dependencies``: add them recursively.
+- ``F``: frame the selection, or everything if nothing is selected.
+- ``Ctrl`` + wheel: zoom. Wheel, ``Alt`` + wheel or middle-drag: pan. ``Alt`` + drag: move a node.
+- ``Export SVG``: save the nodes in view as an SVG file.
 
-.. _Animal Logic's USD ALab: https://animallogic.com/usd-alab
+An asset structure style decides which layers belong to what node based on their identifier and contents, as well as what each level of detail should display.
+
+.. _NAS's USD ALab: https://animallogic.com/usd-alab

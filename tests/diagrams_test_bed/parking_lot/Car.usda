@@ -1,0 +1,11 @@
+#usda 1.0
+(
+    defaultPrim = "Car"
+)
+
+def Xform "Car" (
+    kind = "component"
+    payload = @./Car_geom.usda@
+)
+{
+}
