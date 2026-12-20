@@ -41,8 +41,8 @@ _EDGE_COLORS = {
 def _find_layer(path, anchor, resolver_context):
     with Ar.ResolverContextBinder(resolver_context):
         try:
-            if not (layer := Sdf.Layer.FindOrOpen(path)):
-                layer = Sdf.Layer.FindOrOpenRelativeToLayer(anchor, path)
+            # anchored like composition does, so layers get the same identifiers as on a stage (search paths included)
+            layer = Sdf.Layer.FindOrOpen(Sdf.ComputeAssetPathRelativeToLayer(anchor, path))
         except Tf.ErrorException as exc:
             _logger.warning(f"Error opening {path} from {anchor=}: {exc}")
         else:
