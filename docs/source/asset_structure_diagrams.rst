@@ -3,7 +3,7 @@ Asset Structure
 
 From a given root :ref:`glossary:layer`, explore its asset structure as a dependency graph: nodes display the contents of one or more layers, and edges are the :ref:`glossary:composition arcs` between them.
 
-Three asset structure styles are provided: one loosely inspired by [OpenUSD's](https://openusd.org/dev/api/_usd__page__scenegraph_instancing.html) instancing diagrams, [NAS's](https://digitalproductionexamplelibrary.github.io/ALab/documentation/) "entities and fragments", and [NVidia's](https://docs.omniverse.nvidia.com/usd/latest/learn-openusd/independent/modularity-guide/practical-examples.html) practical examples of scalable asset structures. It's also possible to register custom styles.
+Three asset structure styles are provided: one loosely inspired by `OpenUSD's <https://openusd.org/dev/api/_usd__page__scenegraph_instancing.html>`__ instancing diagrams, `NAS's <https://digitalproductionexamplelibrary.github.io/ALab/documentation/>`__ "entities and fragments", and `NVidia's <https://docs.omniverse.nvidia.com/usd/latest/learn-openusd/independent/modularity-guide/practical-examples.html>`__ practical examples of scalable asset structures. It's also possible to register custom styles.
 
 Open it from the ``Layer Stack`` / ``Composition`` context menu in ``USDView`` or from the ``Grill`` menu in ``Maya``.
 The example below inspects ``lab_inspiration01`` from `NAS's USD ALab`_:
