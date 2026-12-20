@@ -154,7 +154,7 @@ class Recorder:
 
 def _record(asset, style, out):
     layer = Sdf.Layer.FindOrOpen(str(asset))
-    browser = getattr(_diagrams, f"_AssetStructureBrowser{style}")(layer, Ar.GetResolver().CreateDefaultContextForAsset(str(asset)))
+    browser = _diagrams._AssetStructureBrowser(layer, Ar.GetResolver().CreateDefaultContextForAsset(str(asset)), style=style)
     browser.setWindowTitle(f"Asset Structure Diagram ({style})")
     browser.resize(SIZE)
     browser.show()

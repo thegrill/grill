@@ -1049,10 +1049,42 @@ def Xform "Set" {
         self.assertEqual({row for _, row, *_ in edges(_diagrams._AssetStructureGraph())}, {"references", "subLayers"})
         self.assertEqual({row for _, row, *_ in edges(Graph())}, {"ParkingLot.usda", "Car_1", "Car_2", "Van_1", "Ground"})
 
+    def test_asset_structure_styles(self):
+        """Styles register by name, the browser offers them and keeps showing the same layers when switching."""
+        self.assertEqual(list(_diagrams._AssetStructureGraph._styles), ["OpenUSD", "NAS", "NVidia"])
+        layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot))
+        context = Ar.GetResolver().CreateDefaultContextForAsset(str(_diagrams_parking_lot))
+
+        def viewed_layers(browser):
+            graph = browser._graph
+            return {each.GetDisplayName() for node in browser._view._viewing for each in graph.nodes[node]._data['items']._maps_by_layer}
+
+        browser = _diagrams._AssetStructureBrowser(layer, context)
+        self.assertIsInstance(browser._graph, _diagrams._AssetStructureGraphOpenUSD)  # first registered
+        self.assertEqual([browser._styles.itemText(i) for i in range(browser._styles.count())], ["OpenUSD", "NAS", "NVidia"])
+        browser._styles.setCurrentText("NAS")
+        self.assertIsInstance(browser._graph, _diagrams._AssetStructureGraphNAS)
+        self.assertEqual(viewed_layers(browser), {"ParkingLot.usda"})  # nothing expanded, nothing more to show
+
+        browser = _diagrams._AssetStructureBrowser(layer, context, recursive=True, style="NVidia")
+        self.assertEqual(browser._styles.currentText(), "NVidia")
+        with self.assertRaises(KeyError):
+            _diagrams._AssetStructureBrowser(layer, context, style="Unknown")
+        everything = viewed_layers(browser)
+        self.assertEqual(len(everything), 8)
+        for style in "OpenUSD", "NAS", "NVidia":
+            with self.subTest(style=style):
+                browser._styles.setCurrentText(style)
+                self.assertIs(type(browser._graph), _diagrams._AssetStructureGraph._styles[style])
+                self.assertEqual(viewed_layers(browser), everything)
+                # each style groups layers its own way, as if opened with everything expanded
+                opened = _diagrams._AssetStructureBrowser(layer, context, recursive=True, style=style)
+                self.assertEqual(len(browser._view._viewing), len(opened._view._viewing))
+
     def test_asset_structure_openusd_parking_lot(self):
         """Layers are grouped by the model hierarchy: assets bring in their own node, everything else is merged."""
         layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot))
-        browser = _diagrams._AssetStructureBrowserOpenUSD(layer, Ar.GetResolver().CreateDefaultContextForAsset(str(_diagrams_parking_lot)))
+        browser = _diagrams._AssetStructureBrowser(layer, Ar.GetResolver().CreateDefaultContextForAsset(str(_diagrams_parking_lot)), style="OpenUSD")
         graph = browser._graph
         root = graph._node_by_root_layer[layer]
         graph._expand_dependencies([root], recursive=False)

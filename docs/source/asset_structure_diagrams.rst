@@ -5,7 +5,7 @@ From a given :ref:`glossary:layer`, draw how an asset is structured: nodes hold 
 
 Open it from the ``Layer Stack`` / ``Composition`` context menu in USDView or from the Grill menu in Maya.
 
-A diagram style can decide which layers belong to what node based on their identifier and contents, as well as what each level of detail should display.
+A diagram style can decide which layers belong to what node based on their identifier and contents, as well as what each level of detail should display. Switch between styles from the drop-down on the top left.
 
 The examples below are styles inspecting ``lab_inspiration01`` from `Animal Logic's USD ALab`_:
 

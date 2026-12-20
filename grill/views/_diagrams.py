@@ -74,6 +74,13 @@ def _columns_for_edge(rankdir, src_node, tgt_node):
 
 class _AssetStructureGraph(nx.MultiDiGraph):
     BG_CELL_ATTRS = {}
+    _styles = {}  # {name: subclass} offered by the browser, in definition order (the first one is the default)
+
+    def __init_subclass__(cls, *, style="", **kwargs):
+        """Subclasses given a ``style`` name are offered by the browser: ``class _MyGraph(_AssetStructureGraph, style="Mine")``."""
+        super().__init_subclass__(**kwargs)
+        if style:
+            _AssetStructureGraph._styles[style] = cls
 
     def node_attr_dict_factory(self):
         return _graph.DynamicLODAttributes()
@@ -541,80 +548,7 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         )
 
 
-class _AssetStructureGraphNVidia(_AssetStructureGraph):
-    BG_CELL_ATTRS = {"bgcolor": _BG_CELL_COLOR, "fontcolor": "#8F8F8F"}
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._prims_with_arcs = {}  # {(layer, prim path): bool}
-
-    def _attributes(self, spec):
-        NVIDIA_GREEN = "#76B900"
-        WHITE_BG = _BG_CELL_COLOR
-        if isinstance(spec, Sdf.PrimSpec):
-            return {'bgcolor': NVIDIA_GREEN, 'fontcolor': WHITE_BG}
-        return {}
-
-    def _lod_for_item(self, obj, info, anchor):
-        """At mid detail, show only the prims with references or payloads and their ancestors."""
-        lod = super()._lod_for_item(obj, info, anchor)
-        if lod == _graph._LOD.MID and isinstance(obj, Sdf.PrimSpec) and obj != obj.layer.pseudoRoot and not self._has_arcs(obj):
-            return _graph._LOD.HIGH
-        return lod
-
-    def _has_arcs(self, spec):
-        """Whether a prim spec or any of its descendants (variants included) has references or payloads."""
-        key = (spec.layer, spec.path)
-        if (has_arcs := self._prims_with_arcs.get(key)) is None:
-            has_arcs = self._prims_with_arcs[key] = (
-                spec.hasReferences or spec.hasPayloads or any(map(self._has_arcs, _child_prims(spec)))
-            )
-        return has_arcs
-
-
-class _AssetStructureGraphNAS(_AssetStructureGraph):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.graph['graph'] = {'rankdir': 'RL'}
-
-    def _find_nodeid_for_dependency(self, anchor_layer, source_node_key, source_port_key, layer, dependency_info):
-        asset_path, spec_path, edge_attrs, dependency_type, dependency_lod = dependency_info
-        if dependency_type == "subLayers":
-            return source_node_key
-        if "fragment" in anchor_layer.identifier and "entity" not in asset_path:
-            return source_node_key
-        try:
-            return self._node_by_root_layer[layer]
-        except KeyError:
-            return None
-
-    def _attributes(self, obj):
-        if isinstance(obj, Sdf.Layer):
-            if "entity" in obj.identifier:
-                id_parts = pathlib.Path(obj.identifier.split("entity/")[-1]).parts
-                if len(id_parts) > 2:
-                    # domain layer
-                    return {'bgcolor': "#fdecea"}
-                else:
-                    return {'bgcolor': "#eb4030", 'fontcolor': "#F0FFFF"}
-            elif "fragment" in obj.identifier:
-                id_parts = pathlib.Path(obj.identifier.split("fragment/")[-1]).parts
-                if len(id_parts)<5:
-                    return {'bgcolor': "#4097f6", 'fontcolor': "#F0FFFF"}
-                else:
-                    return {'bgcolor': "#ecf5fe"}
-            else:
-                return {}
-
-        return {}
-
-    def _lod_for_item(self, spec, info, anchor):
-        if isinstance(spec, Sdf.Layer):
-            return _graph._LOD.LOW if spec == anchor else _graph._LOD.MID
-        return _graph._LOD.HIGH
-
-
-class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
+class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
     """Group layers by model hierarchy, like the asset diagrams of the OpenUSD documentation.
 
     Every node is an asset: a reference or payload starts a new node when its target prim (the arc's prim path, else
@@ -832,6 +766,79 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph):
                 ports[key] = layer_port
 
 
+class _AssetStructureGraphNAS(_AssetStructureGraph, style="NAS"):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.graph['graph'] = {'rankdir': 'RL'}
+
+    def _find_nodeid_for_dependency(self, anchor_layer, source_node_key, source_port_key, layer, dependency_info):
+        asset_path, spec_path, edge_attrs, dependency_type, dependency_lod = dependency_info
+        if dependency_type == "subLayers":
+            return source_node_key
+        if "fragment" in anchor_layer.identifier and "entity" not in asset_path:
+            return source_node_key
+        try:
+            return self._node_by_root_layer[layer]
+        except KeyError:
+            return None
+
+    def _attributes(self, obj):
+        if isinstance(obj, Sdf.Layer):
+            if "entity" in obj.identifier:
+                id_parts = pathlib.Path(obj.identifier.split("entity/")[-1]).parts
+                if len(id_parts) > 2:
+                    # domain layer
+                    return {'bgcolor': "#fdecea"}
+                else:
+                    return {'bgcolor': "#eb4030", 'fontcolor': "#F0FFFF"}
+            elif "fragment" in obj.identifier:
+                id_parts = pathlib.Path(obj.identifier.split("fragment/")[-1]).parts
+                if len(id_parts)<5:
+                    return {'bgcolor': "#4097f6", 'fontcolor': "#F0FFFF"}
+                else:
+                    return {'bgcolor': "#ecf5fe"}
+            else:
+                return {}
+
+        return {}
+
+    def _lod_for_item(self, spec, info, anchor):
+        if isinstance(spec, Sdf.Layer):
+            return _graph._LOD.LOW if spec == anchor else _graph._LOD.MID
+        return _graph._LOD.HIGH
+
+
+class _AssetStructureGraphNVidia(_AssetStructureGraph, style="NVidia"):
+    BG_CELL_ATTRS = {"bgcolor": _BG_CELL_COLOR, "fontcolor": "#8F8F8F"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._prims_with_arcs = {}  # {(layer, prim path): bool}
+
+    def _attributes(self, spec):
+        NVIDIA_GREEN = "#76B900"
+        WHITE_BG = _BG_CELL_COLOR
+        if isinstance(spec, Sdf.PrimSpec):
+            return {'bgcolor': NVIDIA_GREEN, 'fontcolor': WHITE_BG}
+        return {}
+
+    def _lod_for_item(self, obj, info, anchor):
+        """At mid detail, show only the prims with references or payloads and their ancestors."""
+        lod = super()._lod_for_item(obj, info, anchor)
+        if lod == _graph._LOD.MID and isinstance(obj, Sdf.PrimSpec) and obj != obj.layer.pseudoRoot and not self._has_arcs(obj):
+            return _graph._LOD.HIGH
+        return lod
+
+    def _has_arcs(self, spec):
+        """Whether a prim spec or any of its descendants (variants included) has references or payloads."""
+        key = (spec.layer, spec.path)
+        if (has_arcs := self._prims_with_arcs.get(key)) is None:
+            has_arcs = self._prims_with_arcs[key] = (
+                spec.hasReferences or spec.hasPayloads or any(map(self._has_arcs, _child_prims(spec)))
+            )
+        return has_arcs
+
+
 _ARC_KEYS = {"subLayers": "subLayers", Sdf.ReferenceListOp: "references", Sdf.PayloadListOp: "payload"}  # display order
 
 
@@ -846,8 +853,8 @@ def _child_prims(spec):
             yield from variant.primSpec.nameChildren
 
 
-def _launch_asset_structure_browser(root_layer, parent, resolver_context, recursive=False):
-    widget = _AssetStructureBrowser(root_layer, resolver_context, recursive=recursive, parent=parent)
+def _launch_asset_structure_browser(root_layer, parent, resolver_context, recursive=False, style=""):
+    widget = _AssetStructureBrowser(root_layer, resolver_context, recursive=recursive, style=style, parent=parent)
     widget.show()
     return widget
 
@@ -894,23 +901,22 @@ class _AssetStructureGraphView(_graph.GraphView):
 
 
 class _AssetStructureBrowser(QtWidgets.QDialog):
-    _graph_cls = _AssetStructureGraph
-
-    def __init__(self, root_layer, resolver_context, recursive=False, parent=None):
+    def __init__(self, root_layer, resolver_context, recursive=False, style="", parent=None):
+        """``style`` is the name a graph class registered with (see ``_AssetStructureGraph.__init_subclass__``),
+        the first registered one when empty."""
         super().__init__(parent)
         self.setWindowTitle("Asset Structure Diagram")
-        self._graph = graph = self._graph_cls(resolver_context=resolver_context)
-        root_node = graph._add_node_from_layer(root_layer)
-        graph._prepare_for_display(root_node)
-        if recursive:
-            graph._expand_dependencies([root_node], recursive=True)
+        self._root_layer, self._resolver_context = root_layer, resolver_context
 
-        view = _AssetStructureGraphView(parent=self)
-        view._graph = graph
+        self._view = view = _AssetStructureGraphView(parent=self)
         view.setMinimumWidth(150)
         self.setFocusProxy(view)
 
         controls = QtWidgets.QHBoxLayout()
+        self._styles = styles = QtWidgets.QComboBox()
+        styles.addItems(_AssetStructureGraph._styles)
+        styles.setCurrentText(style := style or styles.itemText(0))
+        controls.addWidget(styles)
         for text, lod in ("─", _graph._LOD.LOW), ("═", _graph._LOD.MID), ("⩩", _graph._LOD.HIGH):
             button = QtWidgets.QPushButton(text)
             button.clicked.connect(partial(view._set_lod, lod))
@@ -929,19 +935,38 @@ class _AssetStructureBrowser(QtWidgets.QDialog):
         layout.addLayout(controls)
         layout.addWidget(view)
         self.setLayout(layout)
-        view.view(graph.nodes)
+        self._show_style(style, recursive=recursive)  # unknown styles raise a KeyError
+        styles.currentTextChanged.connect(self._switch_style)
 
+    @property
+    def _graph(self):
+        return self._view._graph
 
-class _AssetStructureBrowserNAS(_AssetStructureBrowser):
-    _graph_cls = _AssetStructureGraphNAS
+    def _show_style(self, style, *, recursive=False, layers=frozenset()):
+        """View the root layer with a style. Nodes holding any of ``layers`` are expanded and viewed as well."""
+        graph = _AssetStructureGraph._styles[style](resolver_context=self._resolver_context)
+        root_node = graph._add_node_from_layer(self._root_layer)
+        graph._prepare_for_display(root_node)
+        to_view = {root_node}
+        if recursive:
+            to_view.update(graph._expand_dependencies([root_node], recursive=True))
+        node_layers = lambda node: graph.nodes[node]._data['items']._maps_by_layer
+        holds_layers = lambda node: not layers.isdisjoint(node_layers(node))
+        all_shown = lambda: layers <= set(chain.from_iterable(map(node_layers, to_view)))
+        to_expand = {root_node}
+        # expand until every layer is shown, not further: an expanded node can hold more layers (e.g. its sublayers)
+        while (to_expand := set(filter(holds_layers, to_expand))) and not all_shown():
+            to_expand = set(graph._expand_dependencies(to_expand)) - to_view
+            to_view.update(filter(holds_layers, to_expand))
+        self._view._graph = graph
+        self._view.view(to_view)
 
-
-class _AssetStructureBrowserNVidia(_AssetStructureBrowser):
-    _graph_cls = _AssetStructureGraphNVidia
-
-
-class _AssetStructureBrowserOpenUSD(_AssetStructureBrowser):
-    _graph_cls = _AssetStructureGraphOpenUSD
+    def _switch_style(self, style):
+        """Keep showing the same layers: each style groups them into nodes in its own way."""
+        graph = self._graph
+        layers = frozenset(chain.from_iterable(graph.nodes[node]._data['items']._maps_by_layer for node in self._view._viewing))
+        with _core.wait():
+            self._show_style(style, layers=layers)
 
 
 if __name__ == "__main__":
