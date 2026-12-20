@@ -74,6 +74,7 @@ def _columns_for_edge(rankdir, src_node, tgt_node):
 
 class _AssetStructureGraph(nx.MultiDiGraph):
     BG_CELL_ATTRS = {}
+    _NODE_BORDER_COLOR = _BORDER_COLOR  # outline of nodes
     _styles = {}  # {name: subclass} offered by the browser, in definition order (the first one is the default)
 
     def __init_subclass__(cls, *, style="", **kwargs):
@@ -100,8 +101,8 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         self.graph['graph'] = {'rankdir': 'LR'}
         self.graph['node'] = {
             'shape': 'none',
-            'color': _BORDER_COLOR,  # color and fillcolor used for HTML view
-            'fillcolor': _BORDER_COLOR,
+            'color': self._NODE_BORDER_COLOR,  # color and fillcolor used for HTML view
+            'fillcolor': self._NODE_BORDER_COLOR,
         }
         self._resolver_context = resolver_context
         self._node_by_root_layer = {}  # SdfLayer: node_index
@@ -499,7 +500,7 @@ class _AssetStructureGraph(nx.MultiDiGraph):
 
         def _to_table(items, filter_fun=None):
             ports = dict()  # {port_key: row_index}
-            label = f'<<table BORDER="4" COLOR="{_BORDER_COLOR}" bgcolor="{_BG_SPACE_COLOR}" CELLSPACING="0">'
+            label = f'<<table BORDER="4" COLOR="{self._NODE_BORDER_COLOR}" bgcolor="{_BG_SPACE_COLOR}" CELLSPACING="0">'
             if filter_fun:
                 items = {item_key: item_value for item_key, item_value in items.items() if filter_fun((item_key, item_value))}
             for row_index, (port_key, row) in enumerate(_graph._to_table(items)):
@@ -767,6 +768,8 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
 
 
 class _AssetStructureGraphNAS(_AssetStructureGraph, style="NAS"):
+    _NODE_BORDER_COLOR = "transparent"  # no outline: the colored rows stand out
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.graph['graph'] = {'rankdir': 'RL'}
@@ -788,15 +791,15 @@ class _AssetStructureGraphNAS(_AssetStructureGraph, style="NAS"):
                 id_parts = pathlib.Path(obj.identifier.split("entity/")[-1]).parts
                 if len(id_parts) > 2:
                     # domain layer
-                    return {'bgcolor': "#fdecea"}
+                    return {'bgcolor': "#FCDFD6"}
                 else:
-                    return {'bgcolor': "#eb4030", 'fontcolor': "#F0FFFF"}
+                    return {'bgcolor': "#F04F19", 'fontcolor': "#FFFFFF"}
             elif "fragment" in obj.identifier:
                 id_parts = pathlib.Path(obj.identifier.split("fragment/")[-1]).parts
                 if len(id_parts)<5:
-                    return {'bgcolor': "#4097f6", 'fontcolor': "#F0FFFF"}
+                    return {'bgcolor': "#41A4C5", 'fontcolor': "#FFFFFF"}
                 else:
-                    return {'bgcolor': "#ecf5fe"}
+                    return {'bgcolor': "#DDEFF5"}
             else:
                 return {}
 
