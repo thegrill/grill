@@ -5,7 +5,7 @@ From a given :ref:`glossary:layer`, draw how an asset is structured: nodes hold 
 
 Open it from the ``Layer Stack`` / ``Composition`` context menu in USDView or from the Grill menu in Maya.
 
-A diagram style can decide which layers belong to what node based on their identifier and contents, as well as what each level of detail should display. Switch between styles from the drop-down on the top left.
+A diagram style can decide which layers belong to what node based on their identifier and contents, as well as what each level of detail should display.
 
 The examples below are styles inspecting ``lab_inspiration01`` from `Animal Logic's USD ALab`_:
 
@@ -21,8 +21,13 @@ The examples below are styles inspecting ``lab_inspiration01`` from `Animal Logi
 
     .. image:: images/asset_structure_nvidia.gif
 
-- ``Expand Next Dependencies`` (or ``X``) adds the layers the selected ones depend on. ``Expand All Dependencies`` does it recursively.
-- ``1`` / ``2`` / ``3`` (or the buttons on the top left) switch the selected nodes between low, mid and high detail. Sibling prims that look the same (same type, kind, composition arcs and children, whatever their names) share one row that counts them, e.g. ``Barrel_0 ×2``.
-- ``F`` frames the selection, ``Ctrl`` + mouse wheel zooms and ``Alt`` + drag moves nodes.
+- Style drop-down (top left): switch styles. The same layers stay in view.
+- ``1`` / ``2`` / ``3`` or ``─`` / ``═`` / ``⩩``: show the selected nodes at low, mid or high detail.
+- ``X`` or ``Expand Next Dependencies``: add the layers the selected nodes depend on. ``Expand All Dependencies``: add them recursively.
+- ``F``: frame the selection, or everything if nothing is selected.
+- ``Ctrl`` + wheel: zoom. Wheel, ``Alt`` + wheel or middle-drag: pan. ``Alt`` + drag: move a node.
+- ``Export SVG``: save the nodes in view as an SVG file.
+
+Sibling prims with the same type, kind, composition arcs and children share one row that counts them, whatever their names, e.g. ``Barrel_0 ×2``.
 
 .. _Animal Logic's USD ALab: https://animallogic.com/usd-alab
