@@ -75,6 +75,7 @@ def _columns_for_edge(rankdir, src_node, tgt_node):
 class _AssetStructureGraph(nx.MultiDiGraph):
     BG_CELL_ATTRS = {}
     _NODE_BORDER_COLOR = _BORDER_COLOR  # outline of nodes
+    _MERGE_REPEATED_PRIMS = False  # OpenUSD collapses matching siblings; other styles keep every prim
     _styles = {}  # {name: subclass} offered by the browser, in definition order (the first one is the default)
 
     def __init_subclass__(cls, *, style="", **kwargs):
@@ -397,7 +398,8 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         layer_item_lod = self._lod_for_item(layer, "", anchor)
         new_items[layer_spec_index] = _graph._TableItem(layer_item_lod, 0, layer.GetDisplayName(), _TOTAL_SPAN, layer_attrs)
         port_by_spec_path[layer.pseudoRoot.path] = layer_spec_index
-        self._merge_repeated_prims(layer, anchor, new_items, port_by_spec_path, info_ports_by_path, dependencies[_DependencyStatus.UNRESOLVED])
+        if self._MERGE_REPEATED_PRIMS:
+            self._merge_repeated_prims(layer, anchor, new_items, port_by_spec_path, info_ports_by_path, dependencies[_DependencyStatus.UNRESOLVED])
 
         # for source_port, dependencies in internal_dependencies.items():
         #     for spec_path, color in dependencies:
@@ -418,24 +420,22 @@ class _AssetStructureGraph(nx.MultiDiGraph):
     def _merge_repeated_prims(self, layer, anchor, items, port_by_spec_path, info_ports_by_path, unresolved):
         """Merge sibling prims that look the same into the row of the first one authored, which counts them: ``Name ×N``.
 
-        Prims look the same when they have the same type, kind, composition arcs (with their targets), level of detail
-        and children that look the same (by their set of looks, names are ignored). Prims with different arcs are never
-        merged, so every connection is kept. Rows of merged prims are removed: their ports and dependencies move to the
-        matching rows of the prim they were merged into, so their edges start from (and land on) those rows.
+        Prims look the same when they have the same specifier, type, kind, instanceable flag, composition arcs, level of
+        detail and children that look the same (names are ignored, child counts are kept). An empty reference or payload
+        prim path means the target layer's default prim. Rows of merged prims are removed: their ports and dependencies
+        move to the matching rows of the prim they were merged into, so their edges start from (and land on) those rows.
         """
         prim_paths = [path for path in port_by_spec_path if isinstance(path, Sdf.Path) and path.IsPrimPath()]
         looks = {}  # {prim path: id of how it looks}
         look_ids = {}  # {look: id}
         for path in sorted(prim_paths, key=lambda path: -path.pathElementCount):  # children first
             spec = layer.GetPrimAtPath(path)
-            # TODO: once usd-core 23.5 is the minimum, compare the arcs themselves (as inherits and specializes are):
-            #  before it, equal Sdf.Reference and Sdf.Payload objects hash differently.
             arcs = (
-                *(tuple((arc.assetPath, arc.primPath) for arc in list_op.GetAddedOrExplicitItems()) for list_op in (spec.referenceList, spec.payloadList)),
+                *(tuple(self._arc_signature(arc, layer) for arc in list_op.GetAddedOrExplicitItems()) for list_op in (spec.referenceList, spec.payloadList)),
                 *(tuple(list_op.GetAddedOrExplicitItems()) for list_op in (spec.inheritPathList, spec.specializesList)),
             )
-            children = frozenset(looks[child.path] for child in _child_prims(spec))
-            look = (spec.typeName, spec.kind, arcs, self._lod_for_item(spec, "", anchor), children)
+            children = tuple(sorted(collections.Counter(looks[child.path] for child in _child_prims(spec)).items()))
+            look = (spec.specifier, spec.typeName, spec.kind, spec.instanceable, arcs, self._lod_for_item(spec, "", anchor), children)
             looks[path] = look_ids.setdefault(look, len(look_ids))
 
         def owner_prim(path):  # closest prim path at or above a path (skipping variant selections), or the root
@@ -454,7 +454,7 @@ class _AssetStructureGraph(nx.MultiDiGraph):
                 groups.setdefault((shown_parent, looks[path]), []).append(path)
             for members in groups.values():
                 shown = min(members, key=port_by_spec_path.get)  # traversal gives earlier siblings lower ports
-                counts[shown] = sum(member.GetParentPath() == shown.GetParentPath() for member in members)
+                counts[shown] = len(members)
                 for member in members:
                     if member != shown:
                         merged_into[member] = shown
@@ -509,8 +509,8 @@ class _AssetStructureGraph(nx.MultiDiGraph):
             label += '</table>>'
             return label, ports
 
-        def lod_filter(lod):  # items are shown from their lod up to their max_lod, never when their lod is None
-            return lambda item_entry: (item := item_entry[1]).lod is not None and item.lod.value <= lod.value <= item.max_lod.value
+        def lod_filter(lod):  # items are shown from their lod up, never when their lod is None
+            return lambda item_entry: (item := item_entry[1]).lod is not None and item.lod.value <= lod.value
 
         high_lod_label, high_ports = _to_table(all_items, lod_filter(_graph._LOD.HIGH))
         mid_lod_label, mid_ports = _to_table(all_items, lod_filter(_graph._LOD.MID))
@@ -549,6 +549,33 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         )
 
 
+def _rewrite_cell(label, marker, rewrite, close=">"):
+    start = label.rfind("<TD", 0, label.find(marker))
+    end = label.find(close, start) + len(close)
+    return label[:start] + rewrite(label[start:end]) + label[end:]
+
+
+def _title_border(cell):
+    return cell.replace('BORDER="0"', 'BORDER="1"', 1).replace(f'COLOR="{_BORDER_COLOR}"', 'COLOR="#333333" SIDES="B"', 1)
+
+
+def _hide_value_box(cell):
+    cell = cell.replace('BORDER="1"', 'BORDER="0"', 1)
+    if ' BGCOLOR="' in cell:
+        start = cell.index(' BGCOLOR="')
+        end = cell.index('"', start + len(' BGCOLOR="')) + 1
+        cell = cell[:start] + cell[end:]
+    return cell
+
+
+def _freeze(value):
+    if isinstance(value, dict):
+        return tuple(sorted((key, _freeze(item)) for key, item in value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
 class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
     """Group layers by model hierarchy, like the asset diagrams of the OpenUSD documentation.
 
@@ -569,10 +596,10 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
 
     Each layer's name is shown below its rows, starting with the asset's own layer.
     """
-    BG_CELL_ATTRS = _PRIM_ATTRS = {"bgcolor": "#EEEEEE", "fontcolor": "black", "__hide_empty_value__": True}
+    _MERGE_REPEATED_PRIMS = True
+    BG_CELL_ATTRS = _PRIM_ATTRS = {"bgcolor": "#EEEEEE", "fontcolor": "black"}
     _LAYER_ATTRS = {
         "bgcolor": "white", "fontcolor": "black", "__text_handlers__": [lambda text: f"<b>{text}</b>"],
-        "__border_bottom__": "#333333", "__hide_empty_value__": True,
     }
 
     def __init__(self, *args, **kwargs):
@@ -592,26 +619,47 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
             return self._node_by_root_layer[layer]
         return None if self._is_model(layer, prim_path) else source_node_key
 
-    def _is_model(self, layer, prim_path):
-        return bool(self._model_info(layer, prim_path))
+    def _arc_signature(self, arc, layer):
+        """Comparable reference or payload: empty prim path resolved to the target default prim."""
+        prim_path = arc.primPath
+        if not prim_path and arc.assetPath:
+            if (target := _find_layer(arc.assetPath, layer, self._resolver_context)) and target.defaultPrim:
+                prim_path = Sdf.Path(target.defaultPrim).MakeAbsolutePath(Sdf.Path.absoluteRootPath)
+        offset = getattr(arc, "layerOffset", None) or Sdf.LayerOffset()
+        return (arc.assetPath, prim_path, offset.offset, offset.scale, _freeze(getattr(arc, "customData", {})))
 
-    def _model_info(self, layer, prim_path):
-        """True or False when the layer stack authors a model kind or asset identity on the prim, None if nothing."""
+    def _is_model(self, layer, prim_path):
+        """Whether the prim is a model: authored kind or asset identity, else a model brought in by reference or payload."""
         if not prim_path:
             if not layer.defaultPrim:
-                return None
+                return False
             prim_path = Sdf.Path(layer.defaultPrim).MakeAbsolutePath(Sdf.Path.absoluteRootPath)
         key = (layer, prim_path)
         if key not in self._models:
-            kind = ""
-            for stack_layer in self._layer_stack(layer):  # strongest first
-                if spec := stack_layer.GetPrimAtPath(prim_path):
-                    if _has_asset_identity(spec):
-                        self._models[key] = True
-                        return True
-                    kind = kind or spec.kind
-            self._models[key] = Kind.Registry.IsA(kind, Kind.Tokens.model) if kind else None
+            self._models[key] = False  # a cycle of arcs with no authored kind is not a model
+            if (is_model := self._model_info(layer, prim_path)) is None:
+                is_model = self._model_from_arcs(layer, prim_path)
+            self._models[key] = bool(is_model)
         return self._models[key]
+
+    def _model_info(self, layer, prim_path):
+        """True or False when the layer stack authors a model kind or asset identity on the prim, None if nothing."""
+        kind = ""
+        for stack_layer in self._layer_stack(layer):  # strongest first
+            if spec := stack_layer.GetPrimAtPath(prim_path):
+                if _has_asset_identity(spec):
+                    return True
+                kind = kind or spec.kind
+        return Kind.Registry.IsA(kind, Kind.Tokens.model) if kind else None
+
+    def _model_from_arcs(self, layer, prim_path):
+        for stack_layer in self._layer_stack(layer):
+            if spec := stack_layer.GetPrimAtPath(prim_path):
+                for arc in chain(spec.referenceList.GetAddedOrExplicitItems(), spec.payloadList.GetAddedOrExplicitItems()):
+                    target = _find_layer(arc.assetPath, stack_layer, self._resolver_context) if arc.assetPath else layer
+                    if target and self._is_model(target, arc.primPath):
+                        return True
+        return False
 
     def _layer_stack(self, layer):
         if (stack := self._layer_stacks.get(layer)) is None:
@@ -646,14 +694,7 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
         return in_hierarchy
 
     def _is_model_prim(self, spec):
-        if (is_model := self._model_info(spec.layer, spec.path)) is not None:
-            return is_model
-        # no kind authored on the prim: it is a model when the prim its arcs bring in is one
-        for arc in chain(spec.referenceList.GetAddedOrExplicitItems(), spec.payloadList.GetAddedOrExplicitItems()):
-            layer = _find_layer(arc.assetPath, spec.layer, self._resolver_context) if arc.assetPath else spec.layer
-            if layer and self._is_model(layer, arc.primPath):
-                return True
-        return False
+        return self._is_model(spec.layer, spec.path)
 
     def _lod_for_item(self, obj, info, anchor):
         LOD = _graph._LOD
@@ -693,8 +734,44 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
             total = counts[dependency_type]
             attrs = collections.ChainMap(_EDGE_COLORS[dependency_type], {'bgcolor': _BG_CELL_COLOR})
             lod = _graph._LOD.MID if total else None
-            rows[port] = _graph._TableItem(lod, 1, _ARC_KEYS[dependency_type], str(total), attrs, max_lod=_graph._LOD.MID)
+            rows[port] = _graph._TableItem(lod, 1, _ARC_KEYS[dependency_type], str(total), attrs)
         super()._prepare_for_display(node_id)
+        # Count rows are mid detail only. Rebuild the high label without them.
+        items = self.nodes[node_id]._data['items']
+        count_ports = set(ports.values())
+        high_items = {
+            port: item for port, item in items.items()
+            if port not in count_ports and item.lod is not None and item.lod.value <= _graph._LOD.HIGH.value
+        }
+        label = f'<<table BORDER="4" COLOR="{self._NODE_BORDER_COLOR}" bgcolor="{_BG_SPACE_COLOR}" CELLSPACING="0">'
+        high_ports = {}
+        for row_index, (port_key, row) in enumerate(_graph._to_table(high_items)):
+            high_ports[port_key] = row_index
+            label += row
+        label += '</table>>'
+        self.nodes[node_id]._data['ports'][_graph._LOD.HIGH] = high_ports
+        self.nodes[node_id]._lods[_graph._LOD.HIGH]['label'] = label
+        self._style_labels(node_id)
+
+    def _style_labels(self, node_id):
+        """Hide empty value boxes, and draw a line under each layer name that is not the last row."""
+        items = self.nodes[node_id]._data['items']
+        for lod, port_rows in self.nodes[node_id]._data['ports'].items():
+            shown = sorted(port_rows, key=port_rows.get)
+            label = self.nodes[node_id]._lods[lod]['label']
+            for index, port in enumerate(shown):
+                item = items[port]
+                if item.value is _TOTAL_SPAN:
+                    bgcolor = item.display_attributes.get("bgcolor") or _BG_SPACE_COLOR
+                    label = label.replace(
+                        f'<td BORDER="0" BGCOLOR="{bgcolor}" PORT="C1R{port}"></td>',
+                        f'<td BORDER="0" PORT="C1R{port}"></td>',
+                    )
+                    if index != len(shown) - 1:
+                        label = _rewrite_cell(label, f'PORT="C0R{port}"', _title_border)
+                elif not item.value:
+                    label = _rewrite_cell(label, f'PORT="C1R{port}"', _hide_value_box, close="</TD>")
+            self.nodes[node_id]._lods[lod]['label'] = label
 
     def _update_node_from_layer(self, node_id, layer, anchor):
         items = self.nodes[node_id]._data['items']
@@ -967,9 +1044,24 @@ class _AssetStructureBrowser(QtWidgets.QDialog):
     def _switch_style(self, style):
         """Keep showing the same layers: each style groups them into nodes in its own way."""
         graph = self._graph
-        layers = frozenset(chain.from_iterable(graph.nodes[node]._data['items']._maps_by_layer for node in self._view._viewing))
+        lod_by_layer = {
+            layer: graph.nodes[node].lod
+            for node in self._view._viewing
+            for layer in graph.nodes[node]._data['items']._maps_by_layer
+        }
         with _core.wait():
-            self._show_style(style, layers=layers)
+            self._show_style(style, layers=frozenset(lod_by_layer))
+            nodes_by_lod = {}
+            root_by_node = {node: layer for layer, node in self._graph._node_by_root_layer.items()}
+            for node in self._view._viewing:
+                layers = self._graph.nodes[node]._data['items']._maps_by_layer
+                lod = lod_by_layer.get(root_by_node[node])
+                if lod is None:
+                    lod = next((lod_by_layer[layer] for layer in layers if layer in lod_by_layer), None)
+                if lod is not None:
+                    nodes_by_lod.setdefault(lod, []).append(node)
+            for lod, nodes in nodes_by_lod.items():
+                self._view.setLOD(nodes, lod)
 
 
 if __name__ == "__main__":

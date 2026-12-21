@@ -889,23 +889,6 @@ class TestViews(unittest.TestCase):
         #     # mock.patch(f"grill.views._graph.drawing.nx_pydot.graphviz_layout", new=_test_positions),
         # ):
 
-    def test_asset_structure_item_lod_range(self):
-        """Items are shown from their lod up to their max_lod."""
-        graph = _diagrams._AssetStructureGraph()
-        node = graph._add_node_from_layer(Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario)))
-        items = graph.nodes[node]._data['items']
-        LOD = _graph._LOD
-        new_items = {100: _graph._TableItem(LOD.MID, 1, "mid only", "", {}, max_lod=LOD.MID),
-                     101: _graph._TableItem(LOD.LOW, 1, "up to mid", "", {}, max_lod=LOD.MID),
-                     102: _graph._TableItem(LOD.HIGH, 1, "high", "", {})}
-        items.maps.append(new_items)
-        graph._prepare_for_display(node)
-        ports = graph.nodes[node]._data['ports']
-        self.assertEqual({lod: sorted(set(ports[lod]) & set(new_items)) for lod in ports}, {
-            LOD.LOW: [101], LOD.MID: [100, 101], LOD.HIGH: [102],
-        })
-        self.assertEqual(len(ports[LOD.HIGH]), len(items) - 2)  # every other item is shown at high
-
     def test_asset_structure_lod_for_every_item(self):
         """Every row asks _lod_for_item for its level of detail, None never shows it."""
         barrel = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario.parent / "barrel.usda"))
@@ -1018,21 +1001,20 @@ def Xform "Set" {
 
         self.assertEqual(mid_source_ports(Graph()), {42})
 
-    def test_table_title_line_and_hidden_empty_values(self):
-        """Titles draw a bottom line when asked, except on the last row; empty values can show no box."""
-        T, LOD, title = _graph._TableItem, _graph._LOD, _graph._TOTAL_SPAN
-        plain = {"bgcolor": "white"}
-        styled = {**plain, "__border_bottom__": "#333333", "__hide_empty_value__": True}
-        for attrs in plain, styled:
-            items = {0: T(LOD.HIGH, 1, "Prim", "", attrs), 1: T(LOD.HIGH, 1, "a.usda", title, attrs), 2: T(LOD.HIGH, 1, "b.usda", title, attrs)}
-            rows = dict(_graph._to_table(items))
-            self.assertEqual('SIDES="B"' in rows[1], attrs is styled)
-            self.assertNotIn('SIDES="B"', rows[2])  # nothing below the last row
-            self.assertEqual('BORDER="0" COLOR="#E0E0E0" COLSPAN="1" PORT="C1R0" WIDTH="50">' in rows[0], attrs is styled)
-            self.assertEqual('<td BORDER="0" PORT="C1R1"></td>' in rows[1], attrs is styled)  # no background either
-        label = _graph._adjust_graphviz_html_table_label(f'<<table BORDER="4">{rows[1]}</table>>')
-        self.assertIn('style="border-bottom: 1px solid #333333"', label)  # Qt ignores SIDES
-        self.assertNotIn("SIDES", label)
+    def test_openusd_layer_line_and_hidden_empty_values(self):
+        """OpenUSD layer names draw a bottom line unless last, and empty prim values show no box."""
+        layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot.parent / "Car.usda"))
+        graph = _diagrams._AssetStructureGraphOpenUSD()
+        node = graph._add_node_from_layer(layer)
+        graph._expand_dependencies([node], recursive=True)
+        label = graph.nodes[node]._lods[_graph._LOD.HIGH]["label"]
+        self.assertIn('COLOR="#333333" SIDES="B"', label)  # line under a layer that is not last
+        self.assertIn('BORDER="0" COLOR="#E0E0E0" COLSPAN="3" PORT="C0R15"', label)  # last layer name has no line
+        self.assertIn('<td BORDER="0" PORT="C1R0"></td>', label)
+        self.assertIn('BORDER="0" COLOR="#E0E0E0" COLSPAN="1" PORT="C1R11" WIDTH="50">', label)  # <...> has no value box
+        qt_label = _graph._adjust_graphviz_html_table_label(label)
+        self.assertIn('style="border-bottom: 1px solid #333333"', qt_label)
+        self.assertNotIn("SIDES", qt_label)
 
     def test_asset_structure_arc_port(self):
         """Arcs start from their own row at high detail, unless _arc_port says otherwise."""
@@ -1105,8 +1087,7 @@ def Xform "Set" {
             ("Car.usda", "<...>", "Car.usda", "Wheel.usda"),  # Body (no kind) references Wheel
             ("Car.usda", "Car", "Car.usda", "Car_geom.usda"),  # payload
             ("ParkingLot.usda", "<...>", "ParkingLot.usda", "Ground.usda"),  # Ground has no kind
-            ("ParkingLot.usda", "Car_1", "Car.usda", "Car"),  # default prim
-            ("ParkingLot.usda", "Car_2", "Car.usda", "Car"),  # explicit prim path
+            ("ParkingLot.usda", "Car_1 ×2", "Car.usda", "Car"),  # default prim and explicit /Car
             ("ParkingLot.usda", "ParkingLot.usda", "ParkingLot.usda", "ParkingLot_lights.usda"),  # sublayers start from their layer
             ("ParkingLot.usda", "Van_1", "Van.usda", "Van"),
             ("Van.usda", "Van.usda", "Van.usda", "Van_model.usda"),
@@ -1141,8 +1122,8 @@ def Xform "Set" {
         # each layer's name is shown below its rows, the asset's own layer first; arcs have no rows of their own
         self.assertEqual(rows("ParkingLot.usda", high), [
             "ParkingLot",  # assembly
-            "Van_1", "Car_2", "Car_1",  # no kind, but they reference models
-            "<...>",  # last of its level: Ground (no kind) and Car_3 (internal reference to a prim without kind)
+            "Van_1", "Car_3", "Car_1 ×2",  # Car_1 and Car_2 reference the same model prim
+            "<...>",  # last of its level: Ground has no kind and does not bring in a model
             "ParkingLot.usda",
             "<...>", "ParkingLot_lights.usda",
             "<...>", "Ground.usda",
@@ -1209,6 +1190,157 @@ def Xform "Set" {
         self.assertFalse(graph._is_model(layer, Sdf.Path.emptyPath))  # no prim path and no default prim
         layer.defaultPrim = "group"
         self.assertTrue(graph._is_model(layer, Sdf.Path.emptyPath))
+
+    def test_asset_structure_openusd_kind_from_arcs(self):
+        """A prim with no authored kind is a model when its reference or payload brings in a model."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / "geom.usda").write_text(
+                '#usda 1.0\n(defaultPrim = "Asset")\ndef Xform "Asset" (kind = "component") {}\n'
+            )
+            (root / "Asset.usda").write_text(
+                '#usda 1.0\n(defaultPrim = "Asset")\ndef Xform "Asset" (\n    payload = @./geom.usda@\n) {}\n'
+            )
+            (root / "Wrapper.usda").write_text(
+                '#usda 1.0\n(defaultPrim = "Wrapper")\ndef Xform "Wrapper" (\n    references = @./Asset.usda@\n) {}\n'
+            )
+            (root / "Shot.usda").write_text(
+                '#usda 1.0\ndef "Shot" {\n    def "A" (\n        references = @./Wrapper.usda@\n    ) {}\n}\n'
+            )
+            shot = Sdf.Layer.FindOrOpen(str(root / "Shot.usda"))
+            graph = _diagrams._AssetStructureGraphOpenUSD()
+            graph._expand_dependencies([graph._add_node_from_layer(shot)], recursive=True)
+            self.assertTrue(graph._is_model(Sdf.Layer.FindOrOpen(str(root / "Asset.usda")), Sdf.Path.emptyPath))
+            self.assertTrue(graph._is_model(Sdf.Layer.FindOrOpen(str(root / "Wrapper.usda")), Sdf.Path.emptyPath))
+            self.assertEqual(_diagram_layers_by_node(graph), {
+                "Shot.usda": ["Shot.usda"],
+                "Wrapper.usda": ["Wrapper.usda"],
+                "Asset.usda": ["Asset.usda"],
+                "geom.usda": ["geom.usda"],
+            })
+
+    def test_asset_structure_merge_repeated_prims(self):
+        """OpenUSD merges sibling prims that match, including equivalent default-prim references: Name ×N."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for name in "Asset", "Other":
+                (Path(tmpdir) / f"{name}.usda").write_text(
+                    f'#usda 1.0\n(defaultPrim = "{name}")\ndef Xform "{name}" (kind = "component") {{}}\n'
+                )
+            layer = Sdf.Layer.CreateNew(str(Path(tmpdir) / "Set.usda"))
+            layer.ImportFromString("""#usda 1.0
+(defaultPrim = "Set")
+def Xform "Set" {
+    def "A_1" (
+        references = @./Asset.usda@
+    ) {}
+    def "A_2" (
+        references = @./Asset.usda@</Asset>
+    ) {}
+    def "A_3" (
+        references = @./Asset.usda@
+    ) {}
+    def "B_1" (
+        references = @./Other.usda@
+    ) {}
+    def "Offset" (
+        references = @./Asset.usda@ (offset = 1)
+    ) {}
+    def "Instanced" (
+        instanceable = true
+        references = @./Asset.usda@
+    ) {}
+    over "Over" (
+        references = @./Asset.usda@
+    ) {}
+    def Xform "Wheel_1" (
+        kind = "component"
+    ) {
+        def Mesh "Hub" {}
+        def Mesh "Tyre" {}
+        def Mesh "Bolt" {}
+    }
+    def Xform "Wheel_2" (
+        kind = "component"
+    ) {
+        def Mesh "Hub" {}
+        def Mesh "Tyre" {}
+    }
+    def Xform "Wheel_3" (
+        kind = "component"
+    ) {
+        def Mesh "Hub" {}
+        def Mesh "Tyre" {}
+        def Mesh "Bolt" {}
+    }
+    def Xform "Frame" {
+        def Mesh "Bar" {}
+        def "Seat" (
+            references = @./Other.usda@
+        ) {}
+    }
+}
+""")
+
+            def rows(graph_cls, lod):
+                graph = graph_cls()
+                node = graph._add_node_from_layer(layer)
+                graph._prepare_for_display(node)
+                items = graph.nodes[node]._data['items']
+                return graph, node, sorted(items[port].key for port in graph.nodes[node]._data['ports'][lod])
+
+            graph, node, high_rows = rows(_diagrams._AssetStructureGraphOpenUSD, _graph._LOD.HIGH)
+            self.assertEqual(high_rows, sorted([
+                "Set",
+                "A_1 ×3",  # empty prim path and defaultPrim path are the same target
+                "Instanced", "Offset", "B_1", "Over",  # instanceable, offset, target and specifier stay distinct
+                "Wheel_1 ×2", "<...>",  # matching wheels; collapsed meshes count both wheels
+                "Wheel_2", "<...>",
+                "Frame", "Seat", "<...>",  # Bar and Seat differ, so Frame is not merged with the wheels
+                "Set.usda",
+            ]))
+            items = graph.nodes[node]._data['items']
+            self.assertIn("Hub ×6", [item.key for item in items.values()])
+            self.assertIn("Hub ×2", [item.key for item in items.values()])
+            ports = graph.nodes[node]._data['visited_layer_spec_path_ports'][layer]
+            self.assertEqual(ports[Sdf.Path("/Set/A_2")], ports[Sdf.Path("/Set/A_1")])
+            self.assertEqual(ports[Sdf.Path("/Set/Wheel_3/Bolt")], ports[Sdf.Path("/Set/Wheel_1/Hub")])
+            self.assertNotEqual(ports[Sdf.Path("/Set/Wheel_2")], ports[Sdf.Path("/Set/Wheel_1")])
+            dependencies = graph.nodes[node]._data['dependencies'][_diagrams._DependencyStatus.UNRESOLVED]
+            self.assertEqual(sum(len(each) for by_layer in dependencies.values() for each in by_layer.values()), 8)
+
+            graph._expand_dependencies([node])
+            self.assertEqual(_openusd_edges(graph), [
+                ("Set.usda", "A_1 ×3", "Asset.usda", "Asset"),
+                ("Set.usda", "B_1", "Other.usda", "Other"),
+                ("Set.usda", "Instanced", "Asset.usda", "Asset"),
+                ("Set.usda", "Offset", "Asset.usda", "Asset"),
+                ("Set.usda", "Over", "Asset.usda", "Asset"),
+                ("Set.usda", "Seat", "Other.usda", "Other"),
+            ])
+
+            _, _, base_rows = rows(_diagrams._AssetStructureGraph, _graph._LOD.HIGH)
+            self.assertIn("A_1", base_rows)
+            self.assertIn("A_2", base_rows)
+            self.assertNotIn("A_1 ×3", base_rows)
+
+            _, _, mid_rows = rows(_diagrams._AssetStructureGraphNVidia, _graph._LOD.MID)
+            self.assertEqual(mid_rows, sorted([
+                "Set.usda", "Set", "A_1", "references", "A_2", "references", "A_3", "references",
+                "B_1", "references", "Offset", "references", "Instanced", "references", "Over", "references",
+                "Frame", "Seat", "references",
+            ]))
+
+    def test_asset_structure_switch_style_keeps_lod(self):
+        """Switching style keeps the detail level of the layers already in view."""
+        layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot))
+        context = Ar.GetResolver().CreateDefaultContextForAsset(str(_diagrams_parking_lot))
+        browser = _diagrams._AssetStructureBrowser(layer, context, style="NAS")
+        view = browser._view
+        view._nodes_map[0].setSelected(True)
+        view._expand_dependencies(False)
+        view.setLOD(list(view._viewing), _graph._LOD.LOW)
+        browser._styles.setCurrentText("OpenUSD")
+        self.assertEqual({browser._graph.nodes[node].lod for node in browser._view._viewing}, {_graph._LOD.LOW})
 
     def test_asset_structure_nas_conversion(self):
         from grill.views._graph import _TableItem, _LOD, _TOTAL_SPAN
