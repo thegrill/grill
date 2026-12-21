@@ -990,9 +990,24 @@ class _AssetStructureBrowser(QtWidgets.QDialog):
     def _switch_style(self, style):
         """Keep showing the same layers: each style groups them into nodes in its own way."""
         graph = self._graph
-        layers = frozenset(chain.from_iterable(graph.nodes[node]._data['items']._maps_by_layer for node in self._view._viewing))
+        lod_by_layer = {
+            layer: graph.nodes[node].lod
+            for node in self._view._viewing
+            for layer in graph.nodes[node]._data['items']._maps_by_layer
+        }
         with _core.wait():
-            self._show_style(style, layers=layers)
+            self._show_style(style, layers=frozenset(lod_by_layer))
+            nodes_by_lod = {}
+            root_by_node = {node: layer for layer, node in self._graph._node_by_root_layer.items()}
+            for node in self._view._viewing:
+                layers = self._graph.nodes[node]._data['items']._maps_by_layer
+                lod = lod_by_layer.get(root_by_node[node])
+                if lod is None:
+                    lod = next((lod_by_layer[layer] for layer in layers if layer in lod_by_layer), None)
+                if lod is not None:
+                    nodes_by_lod.setdefault(lod, []).append(node)
+            for lod, nodes in nodes_by_lod.items():
+                self._view.setLOD(nodes, lod)
 
 
 if __name__ == "__main__":
