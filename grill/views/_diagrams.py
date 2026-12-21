@@ -593,25 +593,37 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
         return None if self._is_model(layer, prim_path) else source_node_key
 
     def _is_model(self, layer, prim_path):
-        return bool(self._model_info(layer, prim_path))
-
-    def _model_info(self, layer, prim_path):
-        """True or False when the layer stack authors a model kind or asset identity on the prim, None if nothing."""
+        """Whether the prim is a model: authored kind or asset identity, else a model brought in by reference or payload."""
         if not prim_path:
             if not layer.defaultPrim:
-                return None
+                return False
             prim_path = Sdf.Path(layer.defaultPrim).MakeAbsolutePath(Sdf.Path.absoluteRootPath)
         key = (layer, prim_path)
         if key not in self._models:
-            kind = ""
-            for stack_layer in self._layer_stack(layer):  # strongest first
-                if spec := stack_layer.GetPrimAtPath(prim_path):
-                    if _has_asset_identity(spec):
-                        self._models[key] = True
-                        return True
-                    kind = kind or spec.kind
-            self._models[key] = Kind.Registry.IsA(kind, Kind.Tokens.model) if kind else None
+            self._models[key] = False  # a cycle of arcs with no authored kind is not a model
+            if (is_model := self._model_info(layer, prim_path)) is None:
+                is_model = self._model_from_arcs(layer, prim_path)
+            self._models[key] = bool(is_model)
         return self._models[key]
+
+    def _model_info(self, layer, prim_path):
+        """True or False when the layer stack authors a model kind or asset identity on the prim, None if nothing."""
+        kind = ""
+        for stack_layer in self._layer_stack(layer):  # strongest first
+            if spec := stack_layer.GetPrimAtPath(prim_path):
+                if _has_asset_identity(spec):
+                    return True
+                kind = kind or spec.kind
+        return Kind.Registry.IsA(kind, Kind.Tokens.model) if kind else None
+
+    def _model_from_arcs(self, layer, prim_path):
+        for stack_layer in self._layer_stack(layer):
+            if spec := stack_layer.GetPrimAtPath(prim_path):
+                for arc in chain(spec.referenceList.GetAddedOrExplicitItems(), spec.payloadList.GetAddedOrExplicitItems()):
+                    target = _find_layer(arc.assetPath, stack_layer, self._resolver_context) if arc.assetPath else layer
+                    if target and self._is_model(target, arc.primPath):
+                        return True
+        return False
 
     def _layer_stack(self, layer):
         if (stack := self._layer_stacks.get(layer)) is None:
@@ -646,14 +658,7 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
         return in_hierarchy
 
     def _is_model_prim(self, spec):
-        if (is_model := self._model_info(spec.layer, spec.path)) is not None:
-            return is_model
-        # no kind authored on the prim: it is a model when the prim its arcs bring in is one
-        for arc in chain(spec.referenceList.GetAddedOrExplicitItems(), spec.payloadList.GetAddedOrExplicitItems()):
-            layer = _find_layer(arc.assetPath, spec.layer, self._resolver_context) if arc.assetPath else spec.layer
-            if layer and self._is_model(layer, arc.primPath):
-                return True
-        return False
+        return self._is_model(spec.layer, spec.path)
 
     def _lod_for_item(self, obj, info, anchor):
         LOD = _graph._LOD
