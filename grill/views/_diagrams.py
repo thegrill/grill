@@ -509,8 +509,8 @@ class _AssetStructureGraph(nx.MultiDiGraph):
             label += '</table>>'
             return label, ports
 
-        def lod_filter(lod):  # items are shown from their lod up to their max_lod, never when their lod is None
-            return lambda item_entry: (item := item_entry[1]).lod is not None and item.lod.value <= lod.value <= item.max_lod.value
+        def lod_filter(lod):  # items are shown from their lod up, never when their lod is None
+            return lambda item_entry: (item := item_entry[1]).lod is not None and item.lod.value <= lod.value
 
         high_lod_label, high_ports = _to_table(all_items, lod_filter(_graph._LOD.HIGH))
         mid_lod_label, mid_ports = _to_table(all_items, lod_filter(_graph._LOD.MID))
@@ -549,6 +549,25 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         )
 
 
+def _rewrite_cell(label, marker, rewrite, close=">"):
+    start = label.rfind("<TD", 0, label.find(marker))
+    end = label.find(close, start) + len(close)
+    return label[:start] + rewrite(label[start:end]) + label[end:]
+
+
+def _title_border(cell):
+    return cell.replace('BORDER="0"', 'BORDER="1"', 1).replace(f'COLOR="{_BORDER_COLOR}"', 'COLOR="#333333" SIDES="B"', 1)
+
+
+def _hide_value_box(cell):
+    cell = cell.replace('BORDER="1"', 'BORDER="0"', 1)
+    if ' BGCOLOR="' in cell:
+        start = cell.index(' BGCOLOR="')
+        end = cell.index('"', start + len(' BGCOLOR="')) + 1
+        cell = cell[:start] + cell[end:]
+    return cell
+
+
 def _freeze(value):
     if isinstance(value, dict):
         return tuple(sorted((key, _freeze(item)) for key, item in value.items()))
@@ -578,10 +597,9 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
     Each layer's name is shown below its rows, starting with the asset's own layer.
     """
     _MERGE_REPEATED_PRIMS = True
-    BG_CELL_ATTRS = _PRIM_ATTRS = {"bgcolor": "#EEEEEE", "fontcolor": "black", "__hide_empty_value__": True}
+    BG_CELL_ATTRS = _PRIM_ATTRS = {"bgcolor": "#EEEEEE", "fontcolor": "black"}
     _LAYER_ATTRS = {
         "bgcolor": "white", "fontcolor": "black", "__text_handlers__": [lambda text: f"<b>{text}</b>"],
-        "__border_bottom__": "#333333", "__hide_empty_value__": True,
     }
 
     def __init__(self, *args, **kwargs):
@@ -716,8 +734,44 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
             total = counts[dependency_type]
             attrs = collections.ChainMap(_EDGE_COLORS[dependency_type], {'bgcolor': _BG_CELL_COLOR})
             lod = _graph._LOD.MID if total else None
-            rows[port] = _graph._TableItem(lod, 1, _ARC_KEYS[dependency_type], str(total), attrs, max_lod=_graph._LOD.MID)
+            rows[port] = _graph._TableItem(lod, 1, _ARC_KEYS[dependency_type], str(total), attrs)
         super()._prepare_for_display(node_id)
+        # Count rows are mid detail only. Rebuild the high label without them.
+        items = self.nodes[node_id]._data['items']
+        count_ports = set(ports.values())
+        high_items = {
+            port: item for port, item in items.items()
+            if port not in count_ports and item.lod is not None and item.lod.value <= _graph._LOD.HIGH.value
+        }
+        label = f'<<table BORDER="4" COLOR="{self._NODE_BORDER_COLOR}" bgcolor="{_BG_SPACE_COLOR}" CELLSPACING="0">'
+        high_ports = {}
+        for row_index, (port_key, row) in enumerate(_graph._to_table(high_items)):
+            high_ports[port_key] = row_index
+            label += row
+        label += '</table>>'
+        self.nodes[node_id]._data['ports'][_graph._LOD.HIGH] = high_ports
+        self.nodes[node_id]._lods[_graph._LOD.HIGH]['label'] = label
+        self._style_labels(node_id)
+
+    def _style_labels(self, node_id):
+        """Hide empty value boxes, and draw a line under each layer name that is not the last row."""
+        items = self.nodes[node_id]._data['items']
+        for lod, port_rows in self.nodes[node_id]._data['ports'].items():
+            shown = sorted(port_rows, key=port_rows.get)
+            label = self.nodes[node_id]._lods[lod]['label']
+            for index, port in enumerate(shown):
+                item = items[port]
+                if item.value is _TOTAL_SPAN:
+                    bgcolor = item.display_attributes.get("bgcolor") or _BG_SPACE_COLOR
+                    label = label.replace(
+                        f'<td BORDER="0" BGCOLOR="{bgcolor}" PORT="C1R{port}"></td>',
+                        f'<td BORDER="0" PORT="C1R{port}"></td>',
+                    )
+                    if index != len(shown) - 1:
+                        label = _rewrite_cell(label, f'PORT="C0R{port}"', _title_border)
+                elif not item.value:
+                    label = _rewrite_cell(label, f'PORT="C1R{port}"', _hide_value_box, close="</TD>")
+            self.nodes[node_id]._lods[lod]['label'] = label
 
     def _update_node_from_layer(self, node_id, layer, anchor):
         items = self.nodes[node_id]._data['items']

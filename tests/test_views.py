@@ -889,23 +889,6 @@ class TestViews(unittest.TestCase):
         #     # mock.patch(f"grill.views._graph.drawing.nx_pydot.graphviz_layout", new=_test_positions),
         # ):
 
-    def test_asset_structure_item_lod_range(self):
-        """Items are shown from their lod up to their max_lod."""
-        graph = _diagrams._AssetStructureGraph()
-        node = graph._add_node_from_layer(Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario)))
-        items = graph.nodes[node]._data['items']
-        LOD = _graph._LOD
-        new_items = {100: _graph._TableItem(LOD.MID, 1, "mid only", "", {}, max_lod=LOD.MID),
-                     101: _graph._TableItem(LOD.LOW, 1, "up to mid", "", {}, max_lod=LOD.MID),
-                     102: _graph._TableItem(LOD.HIGH, 1, "high", "", {})}
-        items.maps.append(new_items)
-        graph._prepare_for_display(node)
-        ports = graph.nodes[node]._data['ports']
-        self.assertEqual({lod: sorted(set(ports[lod]) & set(new_items)) for lod in ports}, {
-            LOD.LOW: [101], LOD.MID: [100, 101], LOD.HIGH: [102],
-        })
-        self.assertEqual(len(ports[LOD.HIGH]), len(items) - 2)  # every other item is shown at high
-
     def test_asset_structure_lod_for_every_item(self):
         """Every row asks _lod_for_item for its level of detail, None never shows it."""
         barrel = Sdf.Layer.FindOrOpen(str(_diagrams_nv_scenario.parent / "barrel.usda"))
@@ -1018,21 +1001,20 @@ def Xform "Set" {
 
         self.assertEqual(mid_source_ports(Graph()), {42})
 
-    def test_table_title_line_and_hidden_empty_values(self):
-        """Titles draw a bottom line when asked, except on the last row; empty values can show no box."""
-        T, LOD, title = _graph._TableItem, _graph._LOD, _graph._TOTAL_SPAN
-        plain = {"bgcolor": "white"}
-        styled = {**plain, "__border_bottom__": "#333333", "__hide_empty_value__": True}
-        for attrs in plain, styled:
-            items = {0: T(LOD.HIGH, 1, "Prim", "", attrs), 1: T(LOD.HIGH, 1, "a.usda", title, attrs), 2: T(LOD.HIGH, 1, "b.usda", title, attrs)}
-            rows = dict(_graph._to_table(items))
-            self.assertEqual('SIDES="B"' in rows[1], attrs is styled)
-            self.assertNotIn('SIDES="B"', rows[2])  # nothing below the last row
-            self.assertEqual('BORDER="0" COLOR="#E0E0E0" COLSPAN="1" PORT="C1R0" WIDTH="50">' in rows[0], attrs is styled)
-            self.assertEqual('<td BORDER="0" PORT="C1R1"></td>' in rows[1], attrs is styled)  # no background either
-        label = _graph._adjust_graphviz_html_table_label(f'<<table BORDER="4">{rows[1]}</table>>')
-        self.assertIn('style="border-bottom: 1px solid #333333"', label)  # Qt ignores SIDES
-        self.assertNotIn("SIDES", label)
+    def test_openusd_layer_line_and_hidden_empty_values(self):
+        """OpenUSD layer names draw a bottom line unless last, and empty prim values show no box."""
+        layer = Sdf.Layer.FindOrOpen(str(_diagrams_parking_lot.parent / "Car.usda"))
+        graph = _diagrams._AssetStructureGraphOpenUSD()
+        node = graph._add_node_from_layer(layer)
+        graph._expand_dependencies([node], recursive=True)
+        label = graph.nodes[node]._lods[_graph._LOD.HIGH]["label"]
+        self.assertIn('COLOR="#333333" SIDES="B"', label)  # line under a layer that is not last
+        self.assertIn('BORDER="0" COLOR="#E0E0E0" COLSPAN="3" PORT="C0R15"', label)  # last layer name has no line
+        self.assertIn('<td BORDER="0" PORT="C1R0"></td>', label)
+        self.assertIn('BORDER="0" COLOR="#E0E0E0" COLSPAN="1" PORT="C1R11" WIDTH="50">', label)  # <...> has no value box
+        qt_label = _graph._adjust_graphviz_html_table_label(label)
+        self.assertIn('style="border-bottom: 1px solid #333333"', qt_label)
+        self.assertNotIn("SIDES", qt_label)
 
     def test_asset_structure_arc_port(self):
         """Arcs start from their own row at high detail, unless _arc_port says otherwise."""
