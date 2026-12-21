@@ -75,6 +75,7 @@ def _columns_for_edge(rankdir, src_node, tgt_node):
 class _AssetStructureGraph(nx.MultiDiGraph):
     BG_CELL_ATTRS = {}
     _NODE_BORDER_COLOR = _BORDER_COLOR  # outline of nodes
+    _MERGE_REPEATED_PRIMS = False  # OpenUSD collapses matching siblings; other styles keep every prim
     _styles = {}  # {name: subclass} offered by the browser, in definition order (the first one is the default)
 
     def __init_subclass__(cls, *, style="", **kwargs):
@@ -397,7 +398,8 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         layer_item_lod = self._lod_for_item(layer, "", anchor)
         new_items[layer_spec_index] = _graph._TableItem(layer_item_lod, 0, layer.GetDisplayName(), _TOTAL_SPAN, layer_attrs)
         port_by_spec_path[layer.pseudoRoot.path] = layer_spec_index
-        self._merge_repeated_prims(layer, anchor, new_items, port_by_spec_path, info_ports_by_path, dependencies[_DependencyStatus.UNRESOLVED])
+        if self._MERGE_REPEATED_PRIMS:
+            self._merge_repeated_prims(layer, anchor, new_items, port_by_spec_path, info_ports_by_path, dependencies[_DependencyStatus.UNRESOLVED])
 
         # for source_port, dependencies in internal_dependencies.items():
         #     for spec_path, color in dependencies:
@@ -418,24 +420,22 @@ class _AssetStructureGraph(nx.MultiDiGraph):
     def _merge_repeated_prims(self, layer, anchor, items, port_by_spec_path, info_ports_by_path, unresolved):
         """Merge sibling prims that look the same into the row of the first one authored, which counts them: ``Name ×N``.
 
-        Prims look the same when they have the same type, kind, composition arcs (with their targets), level of detail
-        and children that look the same (by their set of looks, names are ignored). Prims with different arcs are never
-        merged, so every connection is kept. Rows of merged prims are removed: their ports and dependencies move to the
-        matching rows of the prim they were merged into, so their edges start from (and land on) those rows.
+        Prims look the same when they have the same specifier, type, kind, instanceable flag, composition arcs, level of
+        detail and children that look the same (names are ignored, child counts are kept). An empty reference or payload
+        prim path means the target layer's default prim. Rows of merged prims are removed: their ports and dependencies
+        move to the matching rows of the prim they were merged into, so their edges start from (and land on) those rows.
         """
         prim_paths = [path for path in port_by_spec_path if isinstance(path, Sdf.Path) and path.IsPrimPath()]
         looks = {}  # {prim path: id of how it looks}
         look_ids = {}  # {look: id}
         for path in sorted(prim_paths, key=lambda path: -path.pathElementCount):  # children first
             spec = layer.GetPrimAtPath(path)
-            # TODO: once usd-core 23.5 is the minimum, compare the arcs themselves (as inherits and specializes are):
-            #  before it, equal Sdf.Reference and Sdf.Payload objects hash differently.
             arcs = (
-                *(tuple((arc.assetPath, arc.primPath) for arc in list_op.GetAddedOrExplicitItems()) for list_op in (spec.referenceList, spec.payloadList)),
+                *(tuple(self._arc_signature(arc, layer) for arc in list_op.GetAddedOrExplicitItems()) for list_op in (spec.referenceList, spec.payloadList)),
                 *(tuple(list_op.GetAddedOrExplicitItems()) for list_op in (spec.inheritPathList, spec.specializesList)),
             )
-            children = frozenset(looks[child.path] for child in _child_prims(spec))
-            look = (spec.typeName, spec.kind, arcs, self._lod_for_item(spec, "", anchor), children)
+            children = tuple(sorted(collections.Counter(looks[child.path] for child in _child_prims(spec)).items()))
+            look = (spec.specifier, spec.typeName, spec.kind, spec.instanceable, arcs, self._lod_for_item(spec, "", anchor), children)
             looks[path] = look_ids.setdefault(look, len(look_ids))
 
         def owner_prim(path):  # closest prim path at or above a path (skipping variant selections), or the root
@@ -454,7 +454,7 @@ class _AssetStructureGraph(nx.MultiDiGraph):
                 groups.setdefault((shown_parent, looks[path]), []).append(path)
             for members in groups.values():
                 shown = min(members, key=port_by_spec_path.get)  # traversal gives earlier siblings lower ports
-                counts[shown] = sum(member.GetParentPath() == shown.GetParentPath() for member in members)
+                counts[shown] = len(members)
                 for member in members:
                     if member != shown:
                         merged_into[member] = shown
@@ -549,6 +549,14 @@ class _AssetStructureGraph(nx.MultiDiGraph):
         )
 
 
+def _freeze(value):
+    if isinstance(value, dict):
+        return tuple(sorted((key, _freeze(item)) for key, item in value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
 class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
     """Group layers by model hierarchy, like the asset diagrams of the OpenUSD documentation.
 
@@ -569,6 +577,7 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
 
     Each layer's name is shown below its rows, starting with the asset's own layer.
     """
+    _MERGE_REPEATED_PRIMS = True
     BG_CELL_ATTRS = _PRIM_ATTRS = {"bgcolor": "#EEEEEE", "fontcolor": "black", "__hide_empty_value__": True}
     _LAYER_ATTRS = {
         "bgcolor": "white", "fontcolor": "black", "__text_handlers__": [lambda text: f"<b>{text}</b>"],
@@ -591,6 +600,15 @@ class _AssetStructureGraphOpenUSD(_AssetStructureGraph, style="OpenUSD"):
         if layer in self._node_by_root_layer:
             return self._node_by_root_layer[layer]
         return None if self._is_model(layer, prim_path) else source_node_key
+
+    def _arc_signature(self, arc, layer):
+        """Comparable reference or payload: empty prim path resolved to the target default prim."""
+        prim_path = arc.primPath
+        if not prim_path and arc.assetPath:
+            if (target := _find_layer(arc.assetPath, layer, self._resolver_context)) and target.defaultPrim:
+                prim_path = Sdf.Path(target.defaultPrim).MakeAbsolutePath(Sdf.Path.absoluteRootPath)
+        offset = getattr(arc, "layerOffset", None) or Sdf.LayerOffset()
+        return (arc.assetPath, prim_path, offset.offset, offset.scale, _freeze(getattr(arc, "customData", {})))
 
     def _is_model(self, layer, prim_path):
         """Whether the prim is a model: authored kind or asset identity, else a model brought in by reference or payload."""

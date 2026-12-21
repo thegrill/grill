@@ -1105,8 +1105,7 @@ def Xform "Set" {
             ("Car.usda", "<...>", "Car.usda", "Wheel.usda"),  # Body (no kind) references Wheel
             ("Car.usda", "Car", "Car.usda", "Car_geom.usda"),  # payload
             ("ParkingLot.usda", "<...>", "ParkingLot.usda", "Ground.usda"),  # Ground has no kind
-            ("ParkingLot.usda", "Car_1", "Car.usda", "Car"),  # default prim
-            ("ParkingLot.usda", "Car_2", "Car.usda", "Car"),  # explicit prim path
+            ("ParkingLot.usda", "Car_1 ×2", "Car.usda", "Car"),  # default prim and explicit /Car
             ("ParkingLot.usda", "ParkingLot.usda", "ParkingLot.usda", "ParkingLot_lights.usda"),  # sublayers start from their layer
             ("ParkingLot.usda", "Van_1", "Van.usda", "Van"),
             ("Van.usda", "Van.usda", "Van.usda", "Van_model.usda"),
@@ -1141,7 +1140,7 @@ def Xform "Set" {
         # each layer's name is shown below its rows, the asset's own layer first; arcs have no rows of their own
         self.assertEqual(rows("ParkingLot.usda", high), [
             "ParkingLot",  # assembly
-            "Van_1", "Car_3", "Car_2", "Car_1",  # no kind, but they bring in models
+            "Van_1", "Car_3", "Car_1 ×2",  # Car_1 and Car_2 reference the same model prim
             "<...>",  # last of its level: Ground has no kind and does not bring in a model
             "ParkingLot.usda",
             "<...>", "ParkingLot_lights.usda",
@@ -1325,7 +1324,7 @@ def Xform "Set" {
             self.assertEqual(ports[Sdf.Path("/Set/Wheel_3/Bolt")], ports[Sdf.Path("/Set/Wheel_1/Hub")])
             self.assertNotEqual(ports[Sdf.Path("/Set/Wheel_2")], ports[Sdf.Path("/Set/Wheel_1")])
             dependencies = graph.nodes[node]._data['dependencies'][_diagrams._DependencyStatus.UNRESOLVED]
-            self.assertEqual(sum(len(each) for by_layer in dependencies.values() for each in by_layer.values()), 7)
+            self.assertEqual(sum(len(each) for by_layer in dependencies.values() for each in by_layer.values()), 8)
 
             graph._expand_dependencies([node])
             self.assertEqual(_openusd_edges(graph), [
@@ -1334,7 +1333,7 @@ def Xform "Set" {
                 ("Set.usda", "Instanced", "Asset.usda", "Asset"),
                 ("Set.usda", "Offset", "Asset.usda", "Asset"),
                 ("Set.usda", "Over", "Asset.usda", "Asset"),
-                ("Set.usda", "<...>", "Other.usda", "Other"),  # Seat is outside the model hierarchy
+                ("Set.usda", "Seat", "Other.usda", "Other"),
             ])
 
             _, _, base_rows = rows(_diagrams._AssetStructureGraph, _graph._LOD.HIGH)
